@@ -1,8 +1,32 @@
-# Velta Forge plugin for Claude Code
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/velta-forge-lines-dark.svg">
+    <img src="assets/velta-forge-lines-light.svg" alt="Velta Forge" width="120">
+  </picture>
+</p>
 
-The `forge` plugin connects Claude Code to Velta Forge. Once you sign in with the work address your company added, Claude can read the items your company owns, search the learnings library and read the proof behind a learning. The plugin's setup skill prepares a repository for Velta Forge. It records your company there and turns the plugin on for everyone who works in it.
+<h1 align="center">Velta Forge for Claude Code</h1>
 
-The plugin holds skills and the address of the Velta Forge MCP server, and nothing else. Anyone can install it. What Claude can read through it depends on what your company owns.
+<p align="center">Make coding agents part of how your team ships.</p>
+
+<p align="center">
+  <a href="https://github.com/ThinkVelta/forge-plugin/actions/workflows/check.yml"><img src="https://github.com/ThinkVelta/forge-plugin/actions/workflows/check.yml/badge.svg?branch=main" alt="Check"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-55409A" alt="License: Apache-2.0"></a>
+</p>
+
+<p align="center">
+  <a href="https://thinkvelta.ai/forge/">Velta Forge</a> &middot;
+  <a href="#install">Install</a> &middot;
+  <a href="#sign-in">Sign in</a> &middot;
+  <a href="#set-up-a-repository">Set up a repository</a> &middot;
+  <a href="#updating">Updating</a>
+</p>
+
+Velta Forge gives your team a project template with rules, checks and code reviews for coding agents, and the tools to bring those practices into the repositories you already use. This plugin connects Claude Code to the Forge practice library. Once you sign in, your agent can read the practices your company has access to, find how Forge handles a problem, and read the learnings behind each practice.
+
+Your code stays in your own repositories. What reaches Velta is your sign-in, your plugin's version and what your agent asks the library.
+
+The plugin holds skills and the address of the Forge server, and nothing else. Anyone can install it. What your agent can read through it depends on what your company has access to. To learn what Forge offers your team, see [thinkvelta.ai/forge](https://thinkvelta.ai/forge/), or [contact us](https://thinkvelta.ai/contact/).
 
 ## Requirements
 
@@ -11,7 +35,7 @@ The plugin holds skills and the address of the Velta Forge MCP server, and nothi
 
 ## Install
 
-In Claude Code, install the plugin from our marketplace, `velta-forge`, which this adds first:
+In Claude Code, install the plugin. The command adds our marketplace, `velta-forge`, first:
 
 ```text
 /plugin install forge --marketplace ThinkVelta/forge-plugin
@@ -27,13 +51,13 @@ Then start a new Claude Code session, or run `/reload-plugins` in an open one.
 
 ## Sign in
 
-The plugin's MCP server asks you to sign in once:
+The plugin's server asks you to sign in once:
 
-1. Run `/mcp` in Claude Code and select the forge server (`plugin:forge:forge`).
+1. Run `/mcp` in Claude Code and select the `plugin:forge:forge` server.
 2. Choose "Authenticate". A browser opens on Velta Forge's sign-in page.
 3. Sign in with the work address your company added, and allow the connection.
 
-Claude Code keeps you signed in after that. An address no company has added cannot sign in. The sign-in page says so and links to [Velta Forge](https://thinkvelta.ai/forge).
+Claude Code keeps you signed in after that. An address no company has added cannot sign in. The sign-in page says so and links to [Velta Forge](https://thinkvelta.ai/forge/).
 
 ## Set up a repository
 
@@ -68,7 +92,7 @@ Then they run `/reload-plugins`, or start a new session at the repository's root
 
 ## The `.forge/` record
 
-Every repository the plugin works in keeps its own record in `.forge/items.yml`, committed and reviewed like any other file. It lists each item the repository holds or declined, and holds no text of any item:
+Every repository the plugin works in keeps its own record in `.forge/items.yml`, committed and reviewed like any other file. It lists each item the repository holds or declined, whether a practice or a part of the template, and none of their text:
 
 ```yaml
 # Written by the forge plugin: each item held or declined, the release its text came from, and when.
@@ -98,7 +122,7 @@ claude plugin marketplace update velta-forge
 claude plugin update forge@velta-forge
 ```
 
-A skill that needs a newer plugin stops and prints these steps. Questions about your items keep working on an older plugin.
+A skill that needs a newer plugin stops and prints these steps. Questions about your practices keep working on an older plugin.
 
 ## Uninstall
 
@@ -129,4 +153,4 @@ To try a change, run `claude --plugin-dir .` from your checkout. That session lo
 
 ## License
 
-[Apache License 2.0](LICENSE)
+The plugin is licensed under the [Apache License 2.0](LICENSE). The Velta Forge name and marks are Velta's, and the licence does not cover them.
