@@ -2,6 +2,12 @@
 
 Every release of the forge plugin, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- The Velta Forge icon for the plugin's listing, and the Forge mark and links in the README.
+
 ## [0.1.0] - 2026-12-05
 
 ### Added
