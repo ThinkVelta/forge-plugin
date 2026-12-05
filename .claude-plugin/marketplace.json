@@ -1,0 +1,16 @@
+{
+  "name": "velta-forge",
+  "owner": {
+    "name": "Velta",
+    "url": "https://thinkvelta.ai"
+  },
+  "description": "Velta's public plugin marketplace for Velta Forge.",
+  "plugins": [
+    {
+      "name": "forge",
+      "source": "./",
+      "description": "Connects Claude Code to Velta Forge and sets repositories up for it.",
+      "category": "development"
+    }
+  ]
+}

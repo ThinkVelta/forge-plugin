@@ -1,0 +1,20 @@
+{
+  "name": "forge",
+  "displayName": "Velta Forge",
+  "version": "0.1.0",
+  "description": "Connects Claude Code to Velta Forge, so Claude can read the items your company owns, search the learnings library and read the proof behind a learning. Its setup skill records your company in a repository and turns the plugin on there for your team.",
+  "author": {
+    "name": "Velta",
+    "url": "https://thinkvelta.ai"
+  },
+  "homepage": "https://thinkvelta.ai/forge",
+  "repository": "https://github.com/ThinkVelta/forge-plugin",
+  "license": "Apache-2.0",
+  "privacyPolicyUrl": "https://thinkvelta.ai/privacy/",
+  "keywords": [
+    "velta-forge",
+    "mcp",
+    "template",
+    "upgrades"
+  ]
+}
