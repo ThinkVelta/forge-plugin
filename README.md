@@ -149,7 +149,7 @@ Pull requests go into `dev`. Clients receive a change once we release it from `d
 
 To try a change, run `claude --plugin-dir .` from your checkout. That session loads the plugin from the checkout in place of the installed one.
 
-`make check` validates the plugin and the marketplace, checks that the version agrees everywhere it appears, and checks that the server address is the production one. It needs Node.js 22 or later, npm 11 or later, and `jq`. Every pull request runs it, and a pull request into `main` also checks that a changed plugin carries a newer version.
+`make check` validates the plugin and the marketplace, checks that the version agrees everywhere it appears, and checks that the server address is the production one. It needs Node.js 22 or later, npm 11 or later, and `jq`. Every pull request runs it. A pull request into `main` also runs `make release-check`, which checks that the server answers a client's sign-in and that a changed plugin carries a newer version. It needs `curl` as well.
 
 ## License
 

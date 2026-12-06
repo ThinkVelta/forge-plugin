@@ -1,7 +1,7 @@
 # The Claude Code release whose plugin validator runs. Its rules change between releases, so it moves only on purpose.
 CLAUDE_CODE_VERSION := 2.1.332
 
-.PHONY: check validate consistency release-check
+.PHONY: check validate consistency release-check mcp-check
 
 check: validate consistency
 
@@ -29,7 +29,7 @@ consistency:
 	@node -e 'let bad = 0; for (const f of process.argv.slice(1)) require("fs").readFileSync(f, "utf8").split("\n").forEach((l, i) => { if (/[^\t\r\x20-\x7e]/.test(l)) { console.log(f + ":" + (i + 1) + ": a character outside printable ASCII, which clients would load unseen"); bad = 1; } }); process.exit(bad);' .mcp.json .claude-plugin/*.json $$(find skills -type f)
 
 # A release raises the version whenever a plugin file changed, or clients never receive it. BASE is the release's base, such as origin/main.
-release-check:
+release-check: mcp-check
 	@[ -n "$(BASE)" ] || { echo "release-check: set BASE, such as BASE=origin/main"; exit 1; }; \
 	git rev-parse --verify --quiet "$(BASE)^{commit}" > /dev/null || { echo "release-check: $(BASE) is no commit"; exit 1; }; \
 	new="$$(jq -r .version .claude-plugin/plugin.json)" || exit 1; \
@@ -43,3 +43,27 @@ release-check:
 	jq -en --arg a "$$old" --arg b "$$new" '($$a | split(".") | map(tonumber)) < ($$b | split(".") | map(tonumber))' > /dev/null \
 		|| { echo "release-check: version $$new is not newer than $$old on $(BASE), so clients would not update"; exit 1; }; \
 	echo "release-check: version $$old to $$new"
+
+# Each attempt is bounded and retried, so one slow answer does not fail a release.
+MCP_PROBE := curl --silent --max-time 15 --retry 3 --retry-delay 5 --retry-all-errors
+
+# A release reaches every client, so it waits until the server .mcp.json names answers a client's sign-in: its OAuth protected resource metadata names that URL, and an initialize without a token gets a Bearer challenge, or a session from a server that needs no sign-in.
+mcp-check:
+	@url="$$(jq -er '.mcpServers.forge.url' .mcp.json)" || { echo "mcp-check: .mcp.json names no forge server"; exit 1; }; \
+	body="$$(mktemp)" || exit 1; trap 'rm -f "$$body"' EXIT; \
+	metadata="$$url/.well-known/oauth-protected-resource"; \
+	outcome="$$($(MCP_PROBE) --output "$$body" --write-out '%{http_code} %{errormsg}' "$$metadata")"; \
+	code="$${outcome%% *}"; error="$${outcome#* }"; \
+	[ "$${code:-000}" != 000 ] || { echo "mcp-check: $$metadata gave no answer$${error:+ ($$error)}"; exit 1; }; \
+	[ "$$code" = 200 ] || { echo "mcp-check: $$metadata answered HTTP $$code, where sign-in needs 200"; exit 1; }; \
+	jq -e --arg url "$$url" '.resource == $$url' "$$body" > /dev/null 2>&1 \
+		|| { echo "mcp-check: $$metadata answered HTTP 200 without naming resource $$url"; exit 1; }; \
+	outcome="$$($(MCP_PROBE) --output "$$body" --write-out '%header{www-authenticate}\n%{http_code} %{errormsg}' \
+		--header 'Content-Type: application/json' --header 'Accept: application/json, text/event-stream' \
+		--data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"mcp-check","version":"1"}}}' "$$url")"; \
+	challenge="$$(printf '%s\n' "$$outcome" | sed '$$d')"; outcome="$$(printf '%s\n' "$$outcome" | tail -n 1)"; \
+	code="$${outcome%% *}"; error="$${outcome#* }"; \
+	[ "$${code:-000}" != 000 ] || { echo "mcp-check: $$url gave no answer to initialize$${error:+ ($$error)}"; exit 1; }; \
+	case "$$code $$challenge" in "200 "*|"401 Bearer"|"401 Bearer "*) ;; \
+		*) echo "mcp-check: $$url answered initialize with HTTP $$code, where sign-in needs 401 with a Bearer challenge"; exit 1 ;; esac; \
+	echo "mcp-check: $$url answers a client's sign-in"
