@@ -8,6 +8,10 @@ Every release of the forge plugin, newest first. The format follows [Keep a Chan
 
 - The Velta Forge icon for the plugin's listing, and the Forge mark and links in the README.
 
+### Changed
+
+- `/forge:setup` tells Velta Forge when it finishes, and whether it ran in your company's copy of the template. Finishing it there ticks "Run the setup" on your company's Get started list.
+
 ## [0.1.0] - 2026-12-05
 
 ### Added

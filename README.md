@@ -24,7 +24,7 @@
 
 Velta Forge gives your team a project template with rules, checks and code reviews for coding agents, and the tools to bring those practices into the repositories you already use. This plugin connects Claude Code to the Forge practice library. Once you sign in, your agent can read the practices your company has access to, find how Forge handles a problem, and read the learnings behind each practice.
 
-Your code stays in your own repositories. What reaches Velta is your sign-in, your plugin's version and what your agent asks the library.
+Your code stays in your own repositories. What reaches Velta is your sign-in, your plugin's version and what your agent asks the library. When `/forge:setup` finishes, it also tells Velta whether it ran in your company's copy of the template, and nothing else about the repository.
 
 The plugin holds skills and the address of the Forge server, and nothing else. Anyone can install it. What your agent can read through it depends on what your company has access to. To learn what Forge offers your team, see [thinkvelta.ai/forge](https://thinkvelta.ai/forge/), or [contact us](https://thinkvelta.ai/contact/).
 
@@ -65,6 +65,8 @@ Start Claude Code at the repository's root and run `/forge:setup`. It checks tha
 
 - `.forge/config.yml`, which records your company for the repository.
 - `.claude/settings.json`, which adds our marketplace with auto-update and turns the plugin on for the repository.
+
+When it finishes, it tells Velta Forge whether the repository is your company's copy of the template. Finishing in your copy ticks "Run the setup" on your company's Get started list. A setup that stops early, or one in any other repository, ticks nothing.
 
 These are the entries it adds to `.claude/settings.json`, keeping everything else in the file:
 
