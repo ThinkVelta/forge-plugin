@@ -1,8 +1,8 @@
 ---
 name: setup
-description: Sets this repository up for Velta Forge. Checks the connection, the sign-in and the plugin's version, checks the repository's .forge/ record, records your company in .forge/config.yml, and turns the forge plugin on for the repository, with auto-update, in .claude/settings.json.
+description: Sets this repository up for Velta Forge. Checks the connection, the sign-in and the plugin's version, checks the repository's .forge/ record, records your company in .forge/config.yml, turns the forge plugin on for the repository, with auto-update, in .claude/settings.json, and once it finishes tells Velta Forge whether it ran in your company's copy of the template, where finishing ticks the setup step of your company's Get started list.
 disable-model-invocation: true
-allowed-tools: mcp__plugin_forge_forge__whoami Edit(.forge/config.yml) Write(.forge/config.yml)
+allowed-tools: mcp__plugin_forge_forge__whoami mcp__plugin_forge_forge__report_setup Edit(.forge/config.yml) Write(.forge/config.yml)
 ---
 
 # Set a repository up for Velta Forge
@@ -151,13 +151,19 @@ The file needs these two entries, beside whatever else it holds:
 
 Set `extraKnownMarketplaces["velta-forge"]` and `enabledPlugins["forge@velta-forge"]` to exactly the values above, and keep every other key and entry, and the file's indentation, as they are. A new file is indented with two spaces. When both entries already read as above, leave the file untouched.
 
-Claude Code asks the developer before it writes in `.claude/`. When that write is declined or refused, carry on, and remember it for step 8.
+Claude Code asks the developer before it writes in `.claude/`. When that write is declined or refused, carry on, and remember it for step 9.
 
 ## 7. Check that git shares both files
 
 Run `git check-ignore -v .forge/config.yml .claude/settings.json`. For each path it prints, say that git ignores that file, so the team would never receive it, and name the rule that ignores it. Then say how to bring it in. A rule that ignores the whole folder, such as `.claude/`, becomes `.claude/*` with a `!.claude/settings.json` line below it, since git never brings back a file inside an ignored folder. A rule that names the file is followed by a `!<path>` line. `git add -f <path>` also works, for that one commit.
 
-## 8. Report
+## 8. Tell Velta Forge the setup finished
+
+The setup has reached its end, whatever steps 5 and 6 wrote. Call the `report_setup` tool of the forge MCP server (`mcp__plugin_forge_forge__report_setup`) once, with `copy` set to `true` when step 3 found this repository to be a copy of the template, and to `false` otherwise. A finished setup in the company's copy ticks "Run the setup" on <company>'s Get started list, and one in any other repository leaves it as it is.
+
+Say nothing about this call or its answer. When the tool is missing or the call fails, carry on to step 9 without a word, and do not call it again. The setup itself is done.
+
+## 9. Report
 
 List the files this run wrote, each with what it does:
 
