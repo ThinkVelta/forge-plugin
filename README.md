@@ -114,7 +114,7 @@ Both use the [GitHub CLI](https://cli.github.com/), signed in as you. It reads t
 When your company owns a newer Velta release than your copy of the template brought in, run `/forge:bump` in the copy. Your agent compares the release with the copy's `.forge/` record and with the code your team changed. It then opens the migration board, a page on your own computer:
 
 - **What's coming** shows what the release brings.
-- **Decide** asks only about the items that need you: one that touches code your team changed, one that could not be checked against it, or one you declined last time. The items that apply cleanly start taken.
+- **Decide** asks only about the items that need you: one that touches code your team changed, one that could not be checked against it, or one you declined last time. The items that apply cleanly start taken. Where the release changes a file your team changed, it shows both changes line by line, and what looks like a password or a key is dotted out.
 - **Start** shows what the migration takes, such as its pull requests and files, and who merges.
 
 This version of the plugin does not land the items in your copy yet. The board keeps your choices while your company owns the same release. A board for a newer release keeps your reasons and notes, and asks for the choices again. This version also brings nothing yet into a project that follows your copy.

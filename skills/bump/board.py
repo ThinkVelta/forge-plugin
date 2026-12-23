@@ -14,6 +14,7 @@ import errno
 import hashlib
 import hmac
 import http.server
+import itertools
 import json
 import math
 import os
@@ -38,7 +39,14 @@ PORT = 47317
 MAX_BODY = 64 * 1024
 MAX_NOTE = 4000
 MAX_REASON = 2000
+CONTEXT = 3
+MAX_FILE_ROWS = 400
+MAX_ITEM_ROWS = 2000
+MAX_ROW = 400
+MAX_WORK = 10**9
+BOARD_SCHEMA = 2
 AT_ONCE = 3
+NATURES = ("formatting", "docs", "settings", "behaviour", "own-file")
 MERGE_LEVELS = ("always", "open", "unchanged", "person")
 DEFAULT_SETTINGS = {"merge": "open", "workflows": True, "reports": True}
 KIND_LABELS = {"structural": "Structural change", "new": "New item", "version": "New version", "patch": "Patch only"}
@@ -219,6 +227,16 @@ VERSION = matching(r"v\d{1,6}(\.\d{1,6})?", "v2.0")
 COPY_VERSION = matching(r"copy [1-9]\d{0,8}", "copy 3")
 NAMED = shape({"id": item_id, "name": text(200)})
 SIZE = shape({"files": maybe(number()), "lines": maybe(number())}, {"moved": maybe(number())})
+CONFLICT = shape(
+    {
+        "file": text(1000),
+        "lines": number(1),
+        "what": text(2000),
+        "nature": one_of(*NATURES),
+        "diff": maybe(number(1)),
+    },
+    {"hunks": maybe(many(number(), least=1))},
+)
 
 PLAN = shape(
     {
@@ -254,7 +272,7 @@ PLAN = shape(
                     "size": maybe(SIZE),
                     "files": many(text(1000), most=5000),
                     "needs": many(item_id),
-                    "conflicts": many(shape({"file": text(1000), "lines": number(1), "what": text(2000)})),
+                    "conflicts": many(CONFLICT),
                     "unchecked": maybe(text(2000)),
                     "declined_last": maybe(
                         shape(
@@ -419,7 +437,8 @@ class Store:
     def create(self):
         os.makedirs(self.folder, exist_ok=True)
         os.chmod(self.folder, 0o700)
-        os.makedirs(self.path("text"), exist_ok=True)
+        for name in ("text", "diffs", "shown"):
+            os.makedirs(self.path(name), exist_ok=True)
         if not os.path.exists(self.path(".gitignore")):
             with open(self.path(".gitignore"), "w", encoding="ascii") as out:
                 out.write("*\n")
@@ -464,6 +483,11 @@ class Store:
         plan, board = self.load("plan.json"), self.load("board.json")
         if plan is None or board is None:
             raise Refused("There is no migration board here yet. Run /forge:bump to open one.")
+        if board["schema"] != BOARD_SCHEMA:
+            raise Refused(
+                "This board was opened by another version of the forge plugin. Run /forge:bump to open it again. "
+                "Your choices and notes stay."
+            )
         run = self.load("run.json") if board["phase"] == "running" else None
         if board["phase"] == "running" and run is None:
             raise Refused("%s is missing, so the board cannot show the migration." % self.path("run.json"))
@@ -473,6 +497,16 @@ class Store:
         with self.locked():
             parts = self.parts()
         return state_of(*parts, address=self.address())
+
+    def diffs(self, key):
+        """The changes one item's card shows, a file each in the order of its touches."""
+        with self.locked():
+            plan, _, _ = self.parts()
+            item_on(plan, key)
+            shown = self.load(shown_name(plan["diffs"]))
+        if shown is None:
+            raise Refused("The board's folder no longer holds these changes. Run /forge:bump to compare them again.")
+        return {"item": key, "diffs": plan["diffs"], "files": shown[key]}
 
     def change(self, action, *args):
         """Apply one action to the board and give the new state, or raise Refused and leave the files alone."""
@@ -754,7 +788,13 @@ def ordered(plan):
 
 def touches_of(items):
     files = [
-        {"path": each["file"], "lines": each["lines"], "what": each["what"]}
+        {
+            "path": each["file"],
+            "lines": each["lines"],
+            "what": each["what"],
+            "nature": each["nature"],
+            "diff": each["diff"] is not None,
+        }
         for item in items
         for each in item["conflicts"]
     ]
@@ -782,7 +822,11 @@ def needs_of(plan, item, choices, ties):
 
 def shown_step(step):
     bullets, line = step.get("bullets") or [], (step.get("line") or "").strip() or None
-    if step.get("described") is False:
+    described = step.get("described")
+    if described is None:
+        # A server that does not send the flag yet: only the text can tell.
+        described = bool(bullets or line)
+    if not described:
         # What came with such a step only stands in for a description, so it never shows as one.
         bullets, line = [], None
     return {
@@ -791,7 +835,7 @@ def shown_step(step):
         "release": step["release"],
         "bullets": bullets,
         "line": line,
-        "described": bool(bullets or line),
+        "described": described,
     }
 
 
@@ -959,6 +1003,7 @@ def state_of(plan, board, run, address=None):
         "from": plan["from"],
         "to": plan["to"],
         "declined_only": plan["declined_only"],
+        "diffs": plan["diffs"],
         "counts": counts_of(items),
         "items": items,
         "support": support_of(plan, choices, ties),
@@ -1010,9 +1055,28 @@ def decide(plan, board, run, body):
             raise Refused("%s needs %s and is required, so it cannot be declined." % (lead["name"], item["name"]))
     if choice and choices_of(plan, board["decisions"], ties)[item["id"]]["choice"] == choice:
         return
-    board["decisions"] = [each for each in board["decisions"] if each["id"] != item["id"]]
-    if choice:
-        board["decisions"].append({"id": item["id"], "choice": choice})
+    board["undo"][item["id"]] = {"left": choice, "before": pressed(board, item["id"])}
+    board["press_count"] += 1
+    press(board, item["id"], {"id": item["id"], "choice": choice, "press": board["press_count"]} if choice else None)
+
+
+def pressed(board, key):
+    return next((each for each in board["decisions"] if each["id"] == key), None)
+
+
+def press(board, key, decision):
+    kept = [each for each in board["decisions"] if each["id"] != key]
+    board["decisions"] = sorted(kept + ([decision] if decision else []), key=lambda each: each["press"])
+
+
+def undo(plan, board, run, body):
+    """Take back the last press on one item, and leave every other press as it is."""
+    only_in(board, run, "deciding")
+    item, now_there = item_on(plan, body["id"]), pressed(board, body["id"])
+    last = board["undo"].pop(item["id"], None)
+    if not last or (now_there and now_there["choice"]) != last["left"]:
+        raise Refused("%s was decided again since, so there is nothing to undo." % item["name"])
+    press(board, item["id"], last["before"])
 
 
 def set_reason(plan, board, run, body):
@@ -1104,6 +1168,7 @@ def reopen(plan, board, run, body):
 ID = text(100)
 ACTIONS = {
     "/api/decide": (decide, shape({"id": ID, "choice": maybe(one_of("take", "decline"))})),
+    "/api/undo": (undo, shape({"id": ID})),
     "/api/reason": (set_reason, shape({"id": ID, "text": text(MAX_REASON, blank=True)})),
     "/api/settings": (set_settings, shape({}, {"merge": one_of(*MERGE_LEVELS), "workflows": flag, "reports": flag})),
     "/api/note": (add_note, shape({"item": ID, "text": text(MAX_NOTE, blank=True)})),
@@ -1122,10 +1187,13 @@ ACTIONS = {
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "page")
 ASSETS = dict.fromkeys(("/", "/decide", "/start", "/run", "/done"), ("board.html", "text/html; charset=utf-8"))
 ASSETS["/board.css"] = ("board.css", "text/css; charset=utf-8")
+ASSETS["/fonts.css"] = ("fonts.css", "text/css; charset=utf-8")
+ASSETS["/dom.js"] = ("dom.js", "text/javascript; charset=utf-8")
+ASSETS["/diff.js"] = ("diff.js", "text/javascript; charset=utf-8")
 ASSETS["/board.js"] = ("board.js", "text/javascript; charset=utf-8")
 SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-    "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "font-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "X-Content-Type-Options": "nosniff",
     "Cache-Control": "no-store",
     "Referrer-Policy": "no-referrer",
@@ -1144,6 +1212,8 @@ class Stopped(Exception):
 
 class Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
+    # A browser opens several connections at once, and a full queue resets the ones past it.
+    request_queue_size = 32
     # macOS would bind beside a program that listens on every address, and take its local traffic.
     allow_reuse_address = sys.platform != "darwin"
 
@@ -1227,23 +1297,27 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.host_refused():
             return
         path, _, query = self.path.partition("?")
+        asked = urllib.parse.parse_qs(query)
         if path == "/api/state":
             if not self.token_refused():
-                self.send_state(self.server.store.state, known=urllib.parse.parse_qs(query).get("rev"))
+                self.send_result(self.server.store.state, known=asked.get("rev"))
+        elif path == "/api/diff":
+            if not self.token_refused():
+                self.send_result(lambda: self.server.store.diffs(asked.get("item", [""])[0]))
         elif path in ASSETS:
             self.send_asset(*ASSETS[path])
         else:
             self.answer(404, {"error": "The board has no such page."})
 
-    def send_state(self, work, known=None):
+    def send_result(self, work, known=None):
         try:
-            state = work()
+            result = work()
         except Refused as refusal:
             self.answer(409, {"error": str(refusal)})
         except OSError as problem:
             self.answer(500, {"error": unusable(problem)})
         else:
-            self.answer(204 if known == [state["rev"]] else 200, state)
+            self.answer(204 if known and known == [result["rev"]] else 200, result)
 
     def send_asset(self, name, kind):
         try:
@@ -1268,7 +1342,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         action, check = ACTIONS[self.path]
         body = self.read_body(check)
         if body is not None:
-            self.send_state(lambda: self.server.store.change(action, body))
+            self.send_result(lambda: self.server.store.change(action, body))
 
     def read_body(self, check):
         length = self.headers.get("Content-Length", "")
@@ -1354,9 +1428,11 @@ def read_json(path):
 
 def fresh_board():
     return {
-        "schema": 1,
+        "schema": BOARD_SCHEMA,
         "phase": "deciding",
         "decisions": [],
+        "press_count": 0,
+        "undo": {},
         "reasons": {},
         "settings": dict(DEFAULT_SETTINGS),
         "notes": [],
@@ -1390,7 +1466,10 @@ def carried_over(old_plan, old, plan):
         return board, False
     kept = all(old_plan[key] == plan[key] for key in ("from", "to"))
     if kept:
-        board["decisions"] = [each for each in old["decisions"] if each["id"] in known]
+        # A board of an earlier version has no number on its presses, only their order.
+        presses = [each for each in old["decisions"] if each["id"] in known]
+        board["decisions"] = [dict(each, press=number) for number, each in enumerate(presses, 1)]
+        board["press_count"] = len(presses)
     if not old["decisions"]:
         # Nothing was decided since these were dropped, and an open that was cut never named them.
         board["earlier_declines"] = [each for each in old["earlier_declines"] if each["id"] in known]
@@ -1413,10 +1492,17 @@ def command_open(store, options):
         if run and not run["finished"]:
             raise Refused("A migration is still running here, so its board stays. Run serve to show it.")
         board, kept = carried_over(old_plan, old, plan)
+        # Named by its content, so the plan before this one keeps its own until the new plan is in place.
+        words = json.dumps(shown_diffs(store, plan))
+        plan["diffs"] = hashlib.sha256(words.encode("ascii")).hexdigest()[:16]
+        store.write(shown_name(plan["diffs"]), words)
         # The board goes first: cut between the two, the old plan stands with no choice made for another release.
         store.save("board.json", board)
         store.save("plan.json", plan)
         store.remove("run.json")
+        for name in os.listdir(store.path("shown")):
+            if os.path.join("shown", name) != shown_name(plan["diffs"]):
+                store.remove(os.path.join("shown", name))
     state = state_of(plan, board, None)
     show(
         {
@@ -1656,19 +1742,36 @@ def read_lines(path):
     return lines if lines[-1] else lines[:-1]
 
 
+class Matcher(difflib.SequenceMatcher):
+    """A matcher that gives up on two texts whose many equal lines would take it minutes."""
+
+    def __init__(self, old, new):
+        super().__init__(None, old, new, autojunk=False)
+        self.work = 0
+        self.upto = [0, *itertools.accumulate(len(self.b2j.get(line, ())) for line in old)]
+
+    def find_longest_match(self, old_start, old_end, new_start, new_end):
+        self.work += self.upto[old_end] - self.upto[old_start]
+        if self.work > MAX_WORK:
+            raise Refused("The file is too large to compare.")
+        return super().find_longest_match(old_start, old_end, new_start, new_end)
+
+
 def changes(old, new):
     """The changed ranges between two texts, as (old start, old end, new start, new end)."""
     shorter = min(len(old), len(new))
     head = next((at for at in range(shorter) if old[at] != new[at]), shorter)
     tail = next((at for at in range(shorter - head) if old[-1 - at] != new[-1 - at]), shorter - head)
-    matcher = difflib.SequenceMatcher(None, old[head : len(old) - tail], new[head : len(new) - tail], autojunk=False)
+    matcher = Matcher(old[head : len(old) - tail], new[head : len(new) - tail])
     return [(head + a, head + b, head + c, head + d) for tag, a, b, c, d in matcher.get_opcodes() if tag != "equal"]
 
 
-def touched(old, new, ours):
-    """The client's changes that meet one of Velta's, as git merges: side by side counts, equal edits do not."""
-    client, velta = changes(old, ours), changes(old, new)
-    found = []
+def touched(client, velta, ours, new):
+    """The places where changes of both sides meet, as git merges: side by side counts, equal edits do not.
+
+    Each place is the client's changes there and Velta's.
+    """
+    client, velta, found = list(client), list(velta), []
     while client and velta:
         first = end = min(client[0][0], velta[0][0])
         mine, theirs = [], []
@@ -1682,7 +1785,7 @@ def touched(old, new, ours):
             else:
                 break
         if mine and theirs and region(mine, first, end, ours) != region(theirs, first, end, new):
-            found += mine
+            found.append((mine, theirs))
     return found
 
 
@@ -1691,15 +1794,359 @@ def region(hunks, first, end, lines):
     return lines[hunks[0][2] - (hunks[0][0] - first) : hunks[-1][3] + (end - hunks[-1][1])]
 
 
-def command_lines(options):
+def command_lines(store, options):
+    if options.save is not None and options.save < 1:
+        raise Refused("--save takes a number of 1 or more.")
     old, new, ours = (read_lines(path) for path in (options.old, options.new, options.ours))
+    base = options.old != os.devnull
+    client, velta = changes(old, ours), changes(old, new)
+    if base:
+        places = touched(client, velta, ours, new)
+    else:
+        # Velta's file takes the place of the client's own, so any difference counts, an empty file of Velta's too.
+        places = [(client, velta)] if ours != new else []
     count, hunks = 0, []
-    for old_start, old_end, start_at, end_at in touched(old, new, ours):
-        # Lines the client removed are gone from the copy, so they count as they were and point where they stood.
-        count += (end_at - start_at) or (old_end - old_start)
-        first = min(start_at + 1, max(len(ours), 1))
-        hunks.append({"start": first, "end": max(first, end_at)})
+    for index, (mine, _) in enumerate(places):
+        for old_start, old_end, start_at, end_at in mine:
+            # Lines the client removed are gone from the copy, so they count as they were and point where they stood.
+            count += (end_at - start_at) or (old_end - old_start)
+            first = min(start_at + 1, max(len(ours), 1))
+            spaced = same_but_spaces(old[old_start:old_end] if base else new, ours[start_at:end_at])
+            hunks.append({"index": index, "start": first, "end": max(first, end_at), "whitespace": spaced})
+    if options.save is not None:
+        replaced = [] if base else changes(ours, new)
+        old, new, ours = readable(old), readable(new), readable(ours)
+        if base:
+            shorten(old, (client, ours), (velta, new))
+            shown = [
+                {
+                    "yours": sides(old, ours, client, mine, [each for each in velta if each not in theirs]),
+                    "velta": sides(old, new, velta, theirs, [each for each in client if each not in mine]),
+                }
+                for mine, theirs in places
+            ]
+        else:
+            shorten(ours, (replaced, new))
+            shown = [{"yours": [], "velta": sides(ours, new, replaced, replaced, [])} for _ in places]
+        store.create()
+        path = None if options.ours == os.devnull else os.path.abspath(options.ours)
+        store.write(saved_name(options.save), json.dumps({"path": path, "base": base, "places": shown}))
     show({"lines": count, "hunks": hunks})
+
+
+def same_but_spaces(before, after):
+    """A gap that opens or closes can part or join two arguments, so only its width and line breaks are layout."""
+    return on_one_line(before) == on_one_line(after)
+
+
+def on_one_line(lines):
+    """A line break reads as one blank, and just inside a round or square bracket as nothing."""
+    parts = []
+    for line in filter(None, (b" ".join(line.split()) for line in lines)):
+        if parts and not parts[-1].endswith((b"(", b"[")) and not line.startswith((b")", b"]")):
+            parts.append(b" ")
+        parts.append(line)
+    return b"".join(parts)
+
+
+# ---------------------------------------------------------------- the changes a card shows
+
+
+def shorten(old, *others):
+    """Cut the lines that are too long for the page, in place, to the part where a changed one starts to differ."""
+    starts, pairs = {}, []
+    for hunks, new in others:
+        for old_start, old_end, new_start, new_end in hunks:
+            for at, to in zip(range(old_start, old_end), range(new_start, new_end)):
+                if max(len(old[at]), len(new[to])) > MAX_ROW:
+                    same = len(os.path.commonprefix([old[at], new[to]]))
+                    starts[at] = min(same, starts.get(at, same))
+                    pairs.append((at, new, to))
+    for _, new in others:
+        placed = {to: starts[at] for at, lines, to in pairs if lines is new}
+        new[:] = [part_of(line, placed.get(at, 0)) for at, line in enumerate(new)]
+    old[:] = [part_of(line, starts.get(at, 0)) for at, line in enumerate(old)]
+    for at, new, to in pairs:
+        if old[at] == new[to]:
+            new[to] += " (differs further on)"
+
+
+def part_of(line, differs):
+    """A line of at most MAX_ROW characters, from a little before where it differs, with dots where it is cut."""
+    if len(line) <= MAX_ROW:
+        return line
+    start = max(0, min(differs - 40, len(line) - MAX_ROW + 1)) if differs >= MAX_ROW - 40 else 0
+    end = len(line) if len(line) - start < MAX_ROW else start + MAX_ROW - 1 - bool(start)
+    return ("\u2026" if start else "") + line[start:end] + ("\u2026" if end < len(line) else "")
+
+
+def saved_name(number):
+    return os.path.join("diffs", "%d.json" % number)
+
+
+def shown_name(key):
+    return os.path.join("shown", key + ".json")
+
+
+def sides(old, new, every, picked, others):
+    """The picked changes, which follow each other in every, as git shows them: close ones together, in context."""
+    first, end = picked[0][0], picked[-1][1]
+    # Another change is no context, the other side's neither, so the lines around these stop where one starts.
+    around = [each for each in every if each not in picked] + others
+    floor = max((each[1] for each in around if each[1] <= first), default=0)
+    ceiling = min((each[0] for each in around if each[0] >= end), default=len(old))
+    groups = []
+    for each in picked:
+        if groups and each[0] - groups[-1][-1][1] <= 2 * CONTEXT:
+            groups[-1].append(each)
+        else:
+            groups.append([each])
+    return [side(old, new, group, floor, ceiling) for group in groups]
+
+
+def side(old, new, group, floor, ceiling):
+    first, end = max(floor, group[0][0] - CONTEXT), min(ceiling, group[-1][1] + CONTEXT)
+    rows, at = [], first
+    for old_start, old_end, new_start, new_end in group:
+        rows += [[" ", line] for line in old[at:old_start]]
+        rows += [["-", line] for line in old[old_start:old_end]]
+        rows += [["+", line] for line in new[new_start:new_end]]
+        at = old_end
+    rows += [[" ", line] for line in old[at:end]]
+    return {"start_old": first + 1, "start_new": group[0][2] - (group[0][0] - first) + 1, "rows": rows}
+
+
+def shown_diffs(store, plan):
+    """For each item, what its card shows of every file it touches: null for a file without a comparison."""
+    faults, shown = [], {}
+    for index, item in enumerate(plan["items"]):
+        room, shown[item["id"]] = MAX_ITEM_ROWS, []
+        for at, conflict in enumerate(item["conflicts"]):
+            path = "items[%d].conflicts[%d] (%s)" % (index, at, conflict["file"])
+            diff = saved_diff(store, conflict, path, faults) if conflict["diff"] else None
+            if diff:
+                diff, used = within(diff, min(room, MAX_FILE_ROWS))
+                room -= used
+            shown[item["id"]].append(diff)
+    if faults:
+        raise Refused("\n".join(faults))
+    return shown
+
+
+def saved_diff(store, conflict, path, faults):
+    """The comparison a conflict names, with the places it keeps, or None and the fault that says what is wrong."""
+    number = conflict["diff"]
+    saved = store.load(saved_name(number))
+    count = len(saved["places"]) if saved else 0
+    kept = range(count) if conflict.get("hunks") is None else sorted(set(conflict["hunks"]))
+    if not saved:
+        faults.append("%s.diff: no comparison %d is saved, so run lines with --save %d first" % (path, number, number))
+    elif saved["path"] and not saved["path"].endswith("/" + conflict["file"]):
+        faults.append("%s.diff: comparison %d is of another file, %s" % (path, number, saved["path"]))
+    elif saved["base"] == (conflict["nature"] == "own-file"):
+        faults.append("%s.nature: must be own-file for a file compared without an old text, and only then" % path)
+    elif not kept or kept[-1] >= count:
+        faults.append("%s.hunks: must name indexes that lines printed for comparison %d" % (path, number))
+    else:
+        return {"base": saved["base"], "hunks": [saved["places"][each] for each in kept]}
+    return None
+
+
+def rows_in(changed):
+    return sum(len(each["rows"]) for each in changed)
+
+
+def tally_of(changed):
+    marks = [mark for each in changed for mark, _ in each["rows"]]
+    return {"added": marks.count("+"), "removed": marks.count("-")}
+
+
+def first_rows(changed, room):
+    kept = []
+    for each in changed:
+        if room > 0:
+            kept += [each] if len(each["rows"]) <= room else cut_side(each, room)
+            room -= len(each["rows"])
+    return kept
+
+
+def cut_side(whole, room):
+    """The first rows of one side, with room for what a change adds beside what it removes."""
+    old, new, kept = whole["start_old"], whole["start_new"], []
+    for same, run in itertools.groupby(whole["rows"], key=lambda row: row[0] == " "):
+        run = list(run)
+        removed, added = [[row for row in run if row[0] == mark] for mark in "-+"]
+        if same or len(run) <= room:
+            pieces = [(old, run[:room])]
+        else:
+            first = min(len(removed), max(room // 2, room - len(added)))
+            pieces = [(old, removed[:first]), (old + len(removed), added[: room - first])]
+        for start, rows in pieces:
+            if rows and kept and next_old(kept[-1]) == start:
+                kept[-1]["rows"] += rows
+            elif rows:
+                kept.append({"start_old": start, "start_new": new, "rows": rows})
+        room -= sum(len(rows) for _, rows in pieces)
+        if room <= 0:
+            break
+        old += len(run) - len(added)
+        new += len(run) - len(removed)
+    return kept
+
+
+def next_old(piece):
+    return piece["start_old"] + sum(mark != "+" for mark, _ in piece["rows"])
+
+
+def within(diff, room):
+    """The diff in at most this many rows, with what it leaves out and the full counts, and how many rows it takes."""
+    tally = {side: tally_of([each for hunk in diff["hunks"] for each in hunk[side]]) for side in ("yours", "velta")}
+    hunks, left, cut = [], room, 0
+    for hunk in diff["hunks"]:
+        # A long change on one side leaves the other at least half of the room.
+        yours = first_rows(hunk["yours"], max(left // 2, left - rows_in(hunk["velta"])))
+        left -= rows_in(yours)
+        velta = first_rows(hunk["velta"], left)
+        left -= rows_in(velta)
+        cut += rows_in(hunk["yours"]) + rows_in(hunk["velta"]) - rows_in(yours) - rows_in(velta)
+        if yours or velta:
+            hunks.append({"yours": yours, "velta": velta})
+    return dict(diff, hunks=hunks, cut=cut, tally=tally), room - left
+
+
+# ---------------------------------------------------------------- hiding what looks like a secret
+
+
+DOTS = "\u2022" * 8
+MAX_READ = 4000
+KEY_BEGIN = re.compile(r"-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY[A-Z ]{0,10}-----")
+KEY_END = re.compile(r"-----END [A-Z0-9 ]{0,40}PRIVATE KEY")
+KEY_RUN = re.compile(r"[A-Za-z0-9+/=]{16,}")
+KEY_HEADER = re.compile(r"\W{0,20}[A-Z][A-Za-z-]{2,20}: ")
+# A name that sounds like a secret, or an entry's "value", and what stands between it and the text it is given: an
+# assignment with or without a type, a default as in ${NAME:-text} and getenv("NAME", "text"), or an "or".
+SECRETIVE = re.compile(r"(?i)passw(?:or)?d|pwd|passphrase|secret|credential|token|key")
+STRONG = re.compile(r"(?i)passw|pwd|passphrase|secret|credential")
+ASSIGNED = re.compile(
+    r"""(?ix)
+    (?P<name>(?:passw(?:or)?d|pwd|passphrase|secret|credential|token|key)[\w.-]{0,40}|\bvalue)
+    ["'`]?[\])]?\s{0,8}
+    (?::\s?[\w\[\]|.\ ]{1,40}=|:[-=]|=>|={1,3}|:
+    |(?P<default>,\s{0,8}(?:default\s?=\s?)?|\|\||\?\?|\bor\b)(?=\s{0,8}[bfru]{0,2}["'`]))
+    \s{0,8}(?:[bfru]{0,2}(?P<mark>\"{3}|'{3}|["'`]))?
+    """
+)
+QUOTED = {mark: re.compile(r"(?:\\.|[^%s\\])*" % mark) for mark in "\"'`"}
+ENTRY = re.compile(r"""(?i)\b(?:name|key)["']?\s{0,8}[:=]\s{0,8}["']?(?P<name>[\w.-]+)""")
+EXPORTED = re.compile(r"\s*(?:export\s+|-\s+)?[\w.-]+=$")
+PHRASE = re.compile(r"(?!.*\b(?:if|or|and|not|in|is|await)\b)[\w'-]+(?: [\w'-]+){2,}$")
+# What stands for a value kept elsewhere, such as ${NAME}, {{ name }}, $(command), <placeholder>, $NAME or a call.
+STANDS_IN = re.compile(r"\$\{\{[^}]*\}\}|\{\{[^}]*\}\}|\$?\{[\w.]+\}|\$\([^)]*\)|%\(\w+\)s|%\w+%|<[\w .-]+>")
+REFERENCE = re.compile(
+    r"""(?x)
+    (?:\$[A-Za-z_]\w*
+    |(?:(?:await|new)\s)?[A-Za-z_$][\w.$:>-]*(?:(?:\(.*\)|\[.*\]|<.*>)[\w.()\[\]!?]*|[(\[{])
+    |[\[({](?:.*["',:\])}].*)?)[\s,;:)}\]]*$
+    """
+)
+KNOWN = re.compile(
+    r"\b(?:[srp]k[-_](?:live|test|ant|proj)[-_][\w-]{8,}|gh[opsur]_\w{16,}|github_pat_\w{16,}|xox[a-z]-[\w-]{8,}"
+    r"|AKIA[0-9A-Z]{16}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*)"
+)
+SIGNED_IN = re.compile(
+    r"""(?ix)
+    (\bauthorization["'`\]]{0,2}\s{0,8}[:=,]\s{0,8}["'`]?(?:[a-z]{1,20}\s{1,8})?|\b(?:bearer|basic)\s{1,8})
+    (?=[a-z+/_.~-]{0,400}[\d=]|[\w+/=.~-]{24})[\w+/=.~-]{12,}
+    """
+)
+IN_ADDRESS = re.compile(r"(://[^\s/:@\"']{0,100}:)[^\s/@\"'$<{][^\s/@\"']{2,}(?=@)")
+
+
+def readable(lines):
+    """A file's lines as the page shows them: secrets as dots, and unseen characters by their code."""
+    lines = hidden([line[:MAX_READ].decode("utf-8", "replace") for line in lines])
+    return ["".join(c if c.isprintable() or c == "\t" else "<U+%04X>" % ord(c) for c in line) for line in lines]
+
+
+def hidden(lines):
+    result, inside, entry = [], False, ""
+    for line in lines:
+        begin, end = KEY_BEGIN.search(line), KEY_END.search(line)
+        if begin:
+            inside = not end
+            rest = line[begin.end() :]
+            line = line[: begin.end()] + (DOTS if len(rest) > 16 else rest)
+        elif inside and end:
+            inside = False
+            line = (DOTS if end.start() > 16 else line[: end.start()]) + line[end.start() :]
+        elif inside and in_key(line):
+            line = DOTS if line.strip() else line
+        else:
+            inside = False
+            named = ENTRY.search(line)
+            entry = named["name"] if named else entry if line.strip() else ""
+            line = IN_ADDRESS.sub(r"\1" + DOTS, without_values(line, entry))
+            line = SIGNED_IN.sub(r"\1" + DOTS, KNOWN.sub(DOTS, line))
+        result.append(line)
+    return result
+
+
+def in_key(line):
+    """Whether a line can belong to a private key's text, also where code or a quote wraps it."""
+    words = re.sub(r"\\n|[\s#/*\"'`+\\>,;-]", " ", line).split()
+    return len(words) < 2 or bool(KEY_RUN.search(line) or KEY_HEADER.match(line))
+
+
+def without_values(line, entry):
+    """The line with dots for each value whose name sounds like a secret. An entry's value goes by the entry's name."""
+    shown, at = [], 0
+    while True:
+        found = ASSIGNED.search(line, at)
+        if not found:
+            return "".join(shown) + line[at:]
+        name = entry if found["name"].lower() == "value" else found["name"]
+        length = secret_length(name, found, line)
+        shown.append(line[at : found.end()] + (DOTS if length else ""))
+        at = found.end() + length
+
+
+def secret_length(name, found, line):
+    """How much of the line after an assignment is a secret, 0 for none."""
+    if not SECRETIVE.search(name):
+        return 0
+    start, strong = found.end(), STRONG.search(name)
+    if found["mark"]:
+        value = QUOTED[found["mark"][0]].match(line, start)[0]
+    else:
+        value = re.split(r"\s#", line[start:], maxsplit=1)[0].rstrip()
+    if re.match(r"https?://", value) or refers(value, found["mark"]):
+        return 0
+    if strong and found["mark"] and not found["default"]:
+        return len(value) if len(value) >= 4 else 0
+    if not found["mark"]:
+        if strong and " " in value and (EXPORTED.match(line[:start]) or PHRASE.match(value)):
+            return len(value)
+        value = re.match(r"\S*", value)[0].rstrip(",;:)}]\"'`")
+    return len(value) if looks_secret(name, value, found) else 0
+
+
+def refers(value, quoted):
+    """Whether a value only names where the real one is kept."""
+    rest = STANDS_IN.sub("", value)
+    if rest != value and not re.search(r"\w", rest):
+        return True
+    return bool(re.match(r"\$[A-Za-z_]\w*$", value) if quoted else REFERENCE.match(value))
+
+
+def looks_secret(name, value, found):
+    digit = any(each.isdigit() for each in value)
+    if STRONG.search(name):
+        if value.isdigit():
+            return len(value) >= 8
+        marked = digit or re.search(r"[^\w./:-]", value) or found["name"].isupper()
+        return len(value) >= (6 if marked else 12)
+    plain = re.match(r"\S+$" if found["mark"] else r"[\w+/=.~!@%^&*:#?$-]+$", value)
+    return bool(plain) and ((digit and len(value) >= 16) or (value.isalpha() and len(value) >= 24))
 
 
 # ---------------------------------------------------------------- the command line
@@ -1716,6 +2163,7 @@ COMMANDS = {
     "run": command_run,
     "record-lines": command_record_lines,
     "stop": command_stop,
+    "lines": command_lines,
 }
 
 
@@ -1744,6 +2192,7 @@ def parser():
     lines = command("lines", "count the client's changed lines that Velta's change touches")
     for name in ("--old", "--new", "--ours"):
         lines.add_argument(name, required=True)
+    lines.add_argument("--save", type=int, help="also save the comparison under this number, for the plan to name")
     command("stop", "stop the board's server")
     return top
 
@@ -1754,8 +2203,8 @@ def main():
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     try:
-        if options.command == "lines":
-            command_lines(options)
+        if options.command == "lines" and options.save is None:
+            command_lines(None, options)
         else:
             folder = options.dir or os.path.join(git_root(), ".tmp", "forge-board")
             COMMANDS[options.command](Store(folder), options)
