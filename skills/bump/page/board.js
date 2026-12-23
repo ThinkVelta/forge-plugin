@@ -26,8 +26,8 @@
   var STEPS = [["coming", "What's coming"], ["decide", "Decide"], ["start", "Start"], ["run", "Running"], ["done", "Done"]];
   var PATHS = { coming: "/", decide: "/decide", start: "/start", run: "/run", done: "/done" };
   var TABS = [["all", "All"], ["take", "Taken"], ["decline", "Declined"]];
-  var KINDS = { structural: "Structural change", "new": "New item", version: "New version", patch: "Patch only" };
-  var KIND_WORDS = { structural: "structural change", "new": "new item", version: "new version", patch: "patch" };
+  var KINDS = { structural: "Structural change", "new": "New item", version: "Notable change", patch: "Patch only" };
+  var KIND_WORDS = { structural: "structural change", "new": "new item", version: "notable change", patch: "patch" };
   var KIND_ICONS = { structural: "structural", "new": "fresh", version: "version", patch: "patch" };
   var NATURES = { behaviour: "Behaviour", docs: "Comments and docs", settings: "Settings", formatting: "Formatting", "own-file": "Your own file" };
   var MERGE = [
@@ -74,7 +74,7 @@
   var ui = {
     step: "coming", way: "on", item: null, pane: false, finished: false, stay: null, linger: null, flow: {},
     tab: "all", clean: false, beside: null, shut: {}, opened: {}, details: {}, allFiles: {},
-    lane: null, sheet: null, picked: {}, menu: null, howto: false, bundles: false, more: {},
+    lane: null, sheet: null, picked: {}, menu: null, howto: false, more: {},
     notes: {}, edits: {}, reasons: {}, kept: {}, fresh: {}
   };
   var phoneQuery = window.matchMedia("(max-width: 779px)");
@@ -1955,33 +1955,53 @@
     return lanes.filter(function (lane) { return lane.length; });
   }
 
-  function planView(cost) {
-    var trunk = cost.bundles.filter(function (bundle) { return bundle.items.map(item).some(function (one) { return one.required; }); });
+  function needsOf(bundle, bundles) { return bundle.needs.map(function (id) { return bundles.find(function (one) { return one.id === id; }); }).filter(Boolean); }
+
+  function isFirst(bundle) { return bundle.items.map(item).some(function (one) { return one && one.required; }); }
+
+  /* The bundles from the version the copy holds to the one it gets. Start draws what will happen, and Running how far it is. */
+  function bundleMap(bundles, live, stop) {
+    var trunk = bundles.filter(isFirst);
     /* A phone has one line, in the order the bundles land. */
-    var lanes = lanesOf(cost.bundles.filter(function (bundle) { return trunk.indexOf(bundle) < 0; }), phone() ? 1 : cost.at_once);
+    var lanes = lanesOf(bundles.filter(function (bundle) { return trunk.indexOf(bundle) < 0; }), phone() ? 1 : state.cost.at_once);
     var legs = lanes.reduce(function (most, lane) { return Math.max(most, endOf(lane)); }, 0);
+    var again = state.declined_only;
+    function past(some) { return some.every(function (one) { return one.column === "merged"; }) ? " past" : ""; }
+    /* The line goes on in full only behind a stop that has merged, with every stop before it on its lane. */
+    function leg(bundle, at, before) {
+      return h("li", { class: "leg-stop" + (live ? " " + bundle.column + past(before.concat(bundle)) : ""), key: bundle.id, vars: { "--at": at } }, stop(bundle));
+    }
+    return h("div", { class: "plan-map scroll-x" + (live ? " live" : "") + (legs > (live ? 4 : 6) && !phone() ? " dense" : ""), vars: { "--legs": String(legs) }, tabindex: live ? null : "0", role: "region", "aria-label": "The bundles, in the order they land" },
+      h("p", { class: "port" }, h("b", null, again ? state.version : state.from), h("span", null, again ? "today" : state.version)),
+      trunk.length ? h("ol", { class: "trunk" }, trunk.map(function (bundle, n) { return leg(bundle, "auto", trunk.slice(0, n)); })) : null,
+      lanes.length ? h("div", { class: "tracks" + (lanes.length > 1 ? " split" : "") }, lanes.map(function (lane, n) {
+        return h("div", { class: "track-line", key: n }, h("i", { class: "fork" + past(trunk) }), h("ol", null,
+          lane[0].at ? h("li", { class: "leg-wait" + past(trunk), key: "wait", "aria-hidden": "true", vars: { "--at": "1 / " + (lane[0].at + 1) } }) : null,
+          lane.map(function (each, at) { return leg(each.bundle, each.at + 1 + " / " + (lane[at + 1] ? lane[at + 1].at + 1 : -1), trunk.concat(lane.slice(0, at).map(function (one) { return one.bundle; }))); })), h("i", { class: "join" + past(bundles) }));
+      })) : null,
+      h("p", { class: "port end" + past(bundles) }, h("b", null, again ? state.next_version : state.to), h("span", null, again ? "once it lands" : state.next_version)));
+  }
+
+  function planView(cost) {
     var yours = yoursToMerge(cost);
     var merged = cost.confirmations ? cost.pull_requests === 1 ? "You merge it." : "You merge " + number(cost.confirmations) + (cost.confirmations < cost.pull_requests ? ". The others merge themselves." : ".") : "Each merges itself.";
-    function leg(bundle, at) {
-      var before = bundle.needs.map(function (id) { return cost.bundles.find(function (one) { return one.id === id; }); }).filter(function (one) { return one && trunk.indexOf(one) < 0; });
-      return h("li", { class: "leg-stop", key: bundle.id, vars: { "--at": at } }, h("b", null, bundle.title), h("span", null, bundleSize(bundle)),
-        before.length ? h("span", null, "After " + list(before.map(function (one) { return one.title; }))) : null,
-        yours.indexOf(bundle) >= 0 ? h("span", { class: "yours" }, icon("person"), "You merge it") : null);
-    }
     return h("section", { class: "sheet-card plan", "aria-labelledby": "plan-title" },
       h("div", { class: "card-head" }, h("h2", { id: "plan-title" }, count(cost.pull_requests, "pull request") + (cost.pull_requests > cost.at_once ? ", at most " + cost.at_once + " at once" : "")), h("p", { class: "quiet" }, merged)),
-      h("div", { class: "plan-map scroll-x" + (legs > 6 && !phone() ? " dense" : ""), vars: { "--legs": String(legs) }, tabindex: "0", role: "region", "aria-label": "The bundles, in the order they land" },
-        h("p", { class: "port" }, h("b", null, state.declined_only ? state.version : state.from), h("span", null, state.declined_only ? "today" : state.version)),
-        trunk.length ? h("ol", { class: "trunk" }, trunk.map(function (bundle) { return leg(bundle, "auto"); })) : null,
-        lanes.length ? h("div", { class: "tracks" + (lanes.length > 1 ? " split" : "") }, lanes.map(function (lane, n) {
-          return h("div", { class: "track-line", key: n }, h("i", { class: "fork" }), h("ol", null,
-            lane[0].at ? h("li", { class: "leg-wait", key: "wait", "aria-hidden": "true", vars: { "--at": "1 / " + (lane[0].at + 1) } }) : null,
-            lane.map(function (each, at) { return leg(each.bundle, each.at + 1 + " / " + (lane[at + 1] ? lane[at + 1].at + 1 : -1)); })), h("i", { class: "join" }));
-        })) : null,
-        h("p", { class: "port end" }, h("b", null, state.declined_only ? state.next_version : state.to), h("span", null, state.declined_only ? "once it lands" : state.next_version))),
-      h("button", { type: "button", class: "text-button", "aria-expanded": ui.bundles ? "true" : "false", onclick: function () { ui.bundles = !ui.bundles; render(); } },
-        ui.bundles ? "Hide how the bundles are formed" : "How the bundles are formed", icon("down")),
-      ui.bundles ? h("ol", { class: "formed" }, cost.bundles.map(function (bundle) { return h("li", { key: bundle.id }, h("b", null, bundle.title), h("span", { class: "wrap" }, sentence(bundle.why))); })) : null);
+      bundleMap(cost.bundles, false, function (bundle) {
+        var before = needsOf(bundle, cost.bundles).filter(function (one) { return !isFirst(one); });
+        return [h("b", null, bundle.title), h("span", null, bundleSize(bundle)),
+          before.length ? h("span", null, "After " + list(before.map(function (one) { return one.title; }))) : null,
+          yours.indexOf(bundle) >= 0 ? h("span", { class: "yours" }, icon("person"), "You merge it") : null];
+      }));
+  }
+
+  function progressMap() {
+    return h("section", { class: "progress", key: "progress", "aria-labelledby": "progress-title" }, h("h2", { id: "progress-title", class: phone() ? null : "sr" }, "The whole run"),
+      bundleMap(state.run.bundles, true, function (bundle) {
+        var id = "stop-" + bundle.id;
+        return [h("button", { type: "button", id: id, "aria-haspopup": "dialog", "aria-expanded": ui.sheet === bundle.id ? "true" : "false", onclick: function () { openSheet(bundle.id, id); } },
+          h("b", null, bundle.title), h("span", null, h("span", { class: "sr" }, ", "), bundle.stage === "waiting" ? "Needs you" : STAGES[bundle.stage] || bundle.stage))];
+      }));
   }
 
   function bundleSize(bundle) {
@@ -2073,8 +2093,9 @@
           minutes ? h("p", null, roll(minutes, "huge"), h("span", null, run.minutes_left ? ["estimated", h("br"), minutes === 1 ? "minute left" : "minutes left"] : [minutes === 1 ? "minute" : "minutes", h("br"), "so far"])) : null)),
       heldNotes("Claude gets " + (heldBack().length === 1 ? "it once you add it." : "them once you add them.")),
       h("div", { class: "run-body" },
-        phone() ? laneTabs(lane) : null,
-        h("section", { class: "lanes", "aria-label": "Bundles" }, LANES.filter(function (one) { return !phone() || one[0] === lane; }).map(laneView)),
+        h("div", { class: "run-main" }, phone() ? laneTabs(lane) : progressMap(),
+          h("section", { class: "lanes", key: "lanes", "aria-label": "Bundles" }, LANES.filter(function (one) { return !phone() || one[0] === lane; }).map(laneView)),
+          phone() ? progressMap() : null),
         h("aside", { class: "run-side", "aria-label": "The session" }, mergeMenu(),
           h("section", { class: "log-card" }, h("h2", null, "What the session does"),
             h("p", { class: "quiet" }, "Started" + (run.started_by ? " by " + run.started_by : "") + (clock(run.started) ? " at " + clock(run.started) : "")), logView(log)))),
@@ -2082,7 +2103,7 @@
   }
 
   function laneTabs(lane) {
-    return h("div", { class: "lane-tabs", role: "tablist", "aria-label": "Columns", onkeydown: laneKeys }, LANES.map(function (one) {
+    return h("div", { class: "lane-tabs", key: "tabs", role: "tablist", "aria-label": "Columns", onkeydown: laneKeys }, LANES.map(function (one) {
       var held = inLane(one[0]).length;
       var on = one[0] === lane;
       return h("button", {
@@ -2271,8 +2292,8 @@
           thread(one, merged));
       }))),
       merged || !picked ? null : h("section", { class: "sheet-notes", key: "compose" }, h("h3", { id: "notes-title", tabindex: "-1" }, icon("note"), "Notes for Claude"),
-        its.length > 1 ? h("select", { "aria-label": "The item the note is about", value: picked.id, onchange: function (event) { ui.picked[bundle.id] = event.target.value; render(); } },
-          its.map(function (one) { return h("option", { value: one.id, key: one.id }, nameOf(one)); })) : null,
+        its.length > 1 ? h("span", { class: "select" }, h("select", { "aria-label": "The item the note is about", value: picked.id, onchange: function (event) { ui.picked[bundle.id] = event.target.value; render(); } },
+          its.map(function (one) { return h("option", { value: one.id, key: one.id }, nameOf(one)); })), icon("down")) : null,
         composer(picked)),
       log.length ? h("section", { key: "log" }, h("h3", null, "What the session did here"), logView(log)) : null
     ];

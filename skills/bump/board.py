@@ -49,7 +49,7 @@ AT_ONCE = 3
 NATURES = ("formatting", "docs", "settings", "behaviour", "own-file")
 MERGE_LEVELS = ("always", "open", "unchanged", "person")
 DEFAULT_SETTINGS = {"merge": "open", "workflows": True, "reports": True}
-KIND_LABELS = {"structural": "Structural change", "new": "New item", "version": "New version", "patch": "Patch only"}
+KIND_LABELS = {"structural": "Structural change", "new": "New item", "version": "Notable change", "patch": "Patch only"}
 ACROSS = "Across the components"
 COLUMNS = {
     "queued": "queued",
@@ -100,10 +100,6 @@ def unusable(problem):
 
 def plural(count, one, many):
     return "%d %s" % (count, one if count == 1 else many)
-
-
-def listed(names):
-    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
 def clean(text):
@@ -658,7 +654,6 @@ def numbered(groups, needs):
             "title": bundle_title(groups[at]),
             "items": [item["id"] for item in groups[at]],
             "needs": ["B-%d" % (order.index(need) + 1) for need in sorted(needs[at], key=order.index)],
-            "why": bundle_why(groups[at]),
         }
         for place, at in enumerate(order)
     ]
@@ -669,20 +664,6 @@ def bundle_title(group):
         return group[0]["name"]
     components = {item["component"] for item in group}
     return components.pop() if len(components) == 1 else ACROSS
-
-
-def bundle_why(group):
-    if len(group) > 1:
-        names = listed([item["name"] for item in group])
-        return names + (", together since they need each other" if any(rank(item) < 2 for item in group) else "")
-    item = group[0]
-    if item["required"]:
-        return "Alone and first, the structural change"
-    if item["conflicts"]:
-        return "Alone, since it touches your lines"
-    if item["unchecked"]:
-        return "Alone, since it could not be checked against your changes"
-    return "Applies cleanly"
 
 
 def confirmed(bundles, items, merge):
