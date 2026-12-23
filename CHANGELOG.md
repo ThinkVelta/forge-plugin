@@ -8,6 +8,8 @@ Every release of the forge plugin, newest first. The format follows [Keep a Chan
 
 - `/forge:adopt`, which lists the items your company owns that a repository could still take and how each one arrives. In a repository that was never built from the template, it checks what each item builds on against your code, and records the items you already have in place.
 - `/forge:port`, which brings one item into a repository that follows no copy of the template, in one pull request, proven by the item's own checks and recorded in `.forge/items.yml`.
+- `/forge:bump`, which opens the migration board in your company's copy of the template. The board is a page on your own computer where you take or decline each item a release brings, or take back what the copy declined before. It needs the latest plugin and Python 3.9 or later. This version keeps your choices while your company owns the same release, and does not land the items yet.
+- `/forge:board`, which answers the notes you leave for Claude on the migration board, each on its own card, and brings a stopped board back.
 - The Velta Forge icon for the plugin's listing, and the Forge mark and links in the README.
 
 ### Changed

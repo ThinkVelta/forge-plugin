@@ -116,7 +116,7 @@ When it exists, it is valid JSON whose top level is an object. Setup never overw
 Say the one line that fits, with `<n> items` written `1 item` for one:
 
 - A copy whose record carries `version`: "This is <repository>, <company>'s copy of the template, at <version>, with Release <brought_in> brought in. Its `.forge/items.yml` records the version of each item it holds or declined, <n> items in all."
-- A copy with no record: "This is <the name from step 2>, <company>'s copy of the template. It has no `.forge/items.yml` yet. The first item brought in or declined starts it."
+- A copy with no record: "This is <the name from step 2>, <company>'s copy of the template. It has no `.forge/items.yml`, so nothing records the versions it holds, and `/forge:bump` needs that. Restore the file from git, or ask Velta for the record this copy was handed over with, at https://thinkvelta.ai/contact/."
 - `.forge/config.yml` carries `follows`: "This repository follows <follows>, your copy of the template." Then, when the record exists, "Its `.forge/items.yml` records <n> items."
 - The record exists otherwise: "Its `.forge/items.yml` records <n> items already."
 - There is no record: "This repository has no `.forge/items.yml` yet. The first item brought in or declined starts it."

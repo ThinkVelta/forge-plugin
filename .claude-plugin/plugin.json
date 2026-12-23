@@ -2,7 +2,7 @@
   "name": "forge",
   "displayName": "Velta Forge",
   "version": "0.1.0",
-  "description": "Connects Claude Code to Velta Forge, so your agent can read the practices your company has access to, find how Forge handles a problem and read the learnings behind each practice. Its setup skill records your company in a repository and turns the plugin on there for your team, its adopt skill lists what a repository could still take, and its port skill brings one practice in through a pull request.",
+  "description": "Connects Claude Code to Velta Forge, so your agent can read the practices your company has access to, find how Forge handles a problem and read the learnings behind each practice. Its setup skill records your company in a repository and turns the plugin on there for your team, its adopt skill lists what a repository could still take, and its port skill brings one practice in through a pull request. In your copy of the template, its bump skill opens a board on your own computer where you choose what a release brings, and its board skill answers the notes you leave there.",
   "author": {
     "name": "Velta",
     "url": "https://thinkvelta.ai"
