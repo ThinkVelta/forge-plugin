@@ -82,10 +82,10 @@ Its rules:
 7. Each item's value is a mapping of these keys only, in this order where present: `holds`, `from`, `declined`, `declined_from`, `date`, `note`.
    - `holds` is the version of the item the repository holds, and `from` the release its text came from. They appear together or not at all.
    - `declined` is the version the repository declined, and `declined_from` the release of that version's text. They appear together or not at all.
-   - At least one of the two pairs appears. With both, `declined` is greater than `holds`.
+   - At least one of the two pairs appears. With both, `declined` is greater than `holds`, or equal to it with `declined_from` later than `from`.
    - `holds` and `declined` are whole numbers of 1 or more.
    - `date` is the date of the change, a real date written `YYYY-MM-DD`. Every item has one.
-   - `note` is text, in double quotes. It is optional.
+   - `note` is text, in double quotes. It is optional. In a project that follows a copy, the note `Declined in the copy.` marks a decline that only mirrors the copy's.
 8. `from`, `declined_from` and `brought_in` are release labels: `v`, then two whole numbers joined by a dot, such as `v2.6`.
 
 A key order that differs from rule 7 is no break. Rewrite nothing for it.
@@ -173,5 +173,7 @@ List the files this run wrote, each with what it does:
 When the settings write was declined or refused, show the block from step 6 and say to merge it into `.claude/settings.json` by hand.
 
 Then say: "Commit both files in one pull request so your team shares them. Once it merges, each teammate installs the plugin once, from the root of their clone, with `claude plugin install forge --marketplace ThinkVelta/forge-plugin --scope project`. Then they run `/reload-plugins` or start a new session at the root, and sign in through `/mcp`, with the Authenticate option of the forge server."
+
+Outside a copy of the template, add: "Next, `/forge:adopt` lists what this repository can take."
 
 When both files already read as they should, so the run wrote nothing and needs nothing merged by hand, run `git status --porcelain -- .forge/config.yml .claude/settings.json`. When it lists either file, the files wait for their commit, so give the line above. When it lists neither, say "This repository is already set up for Velta Forge. Nothing changed." instead.
