@@ -19,12 +19,13 @@
   <a href="#install">Install</a> &middot;
   <a href="#sign-in">Sign in</a> &middot;
   <a href="#set-up-a-repository">Set up a repository</a> &middot;
+  <a href="#bring-practices-in">Bring practices in</a> &middot;
   <a href="#updating">Updating</a>
 </p>
 
 Velta Forge gives your team a project template with rules, checks and code reviews for coding agents, and the tools to bring those practices into the repositories you already use. This plugin connects Claude Code to the Forge practice library. Once you sign in, your agent can read the practices your company has access to, find how Forge handles a problem, and read the learnings behind each practice.
 
-Your code stays in your own repositories. What reaches Velta is your sign-in, your plugin's version and what your agent asks the library. When `/forge:setup` finishes, it also tells Velta whether it ran in your company's copy of the template, and nothing else about the repository.
+Your code stays in your own repositories. What reaches Velta is your sign-in, your plugin's version and what your agent asks the library. When `/forge:setup` finishes, it also tells Velta whether it ran in your company's copy of the template, and nothing else about the repository. Once a practice your agent brought in has merged, `/forge:adopt` or `/forge:port` tells Velta which practice it was, and nothing about where it went.
 
 The plugin holds skills and the address of the Forge server, and nothing else. Anyone can install it. What your agent can read through it depends on what your company has access to. To learn what Forge offers your team, see [thinkvelta.ai/forge](https://thinkvelta.ai/forge/), or [contact us](https://thinkvelta.ai/contact/).
 
@@ -91,6 +92,20 @@ claude plugin install forge --marketplace ThinkVelta/forge-plugin --scope projec
 ```
 
 Then they run `/reload-plugins`, or start a new session at the repository's root, and sign in as above. Claude Code reads `.claude/settings.json` only from the folder a session starts in.
+
+## Bring practices in
+
+`/forge:adopt` lists the practices and other items your company owns that the repository could still take. What it does depends on the repository:
+
+- **A repository that was never built from the template.** Your agent checks what each item builds on against your code. It then says which items fit now, which come after others and which have to wait. An item you already have in place is proven with that item's own checks and written into the record, so you are not asked to take it again.
+- **A project that follows your company's copy of the template.** It lists how each item arrives. Items reach a project through the copy, so nothing is brought in by hand.
+- **Your company's copy of the template.** Items come in with a release, one by one, so it only says so.
+
+`/forge:port <item-id>` brings one item into a repository that follows no copy. Your agent adapts the item to your code, keeps what your team changed, and shows you the files it will add or edit before it touches any. A CI check goes into your existing test workflow. The pull request opens once the item's own checks pass, and it carries the item's entry in the `.forge/` record. The item counts as brought in when your team merges it. A record can also decline an item, and `/forge:adopt` then leaves it out until your company owns a newer version of it.
+
+To see the list without being asked anything and without a file changing, run `/forge:adopt list only`.
+
+Both use the [GitHub CLI](https://cli.github.com/), signed in as you. It reads the repository's pull requests, opens the one `/forge:port` prepares and, in a project that follows your copy, reads the copy's record.
 
 ## The `.forge/` record
 
