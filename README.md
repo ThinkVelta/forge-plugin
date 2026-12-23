@@ -20,19 +20,21 @@
   <a href="#sign-in">Sign in</a> &middot;
   <a href="#set-up-a-repository">Set up a repository</a> &middot;
   <a href="#bring-practices-in">Bring practices in</a> &middot;
+  <a href="#choose-what-a-release-brings">Choose what a release brings</a> &middot;
   <a href="#updating">Updating</a>
 </p>
 
 Velta Forge gives your team a project template with rules, checks and code reviews for coding agents, and the tools to bring those practices into the repositories you already use. This plugin connects Claude Code to the Forge practice library. Once you sign in, your agent can read the practices your company has access to, find how Forge handles a problem, and read the learnings behind each practice.
 
-Your code stays in your own repositories. What reaches Velta is your sign-in, your plugin's version and what your agent asks the library. When `/forge:setup` finishes, it also tells Velta whether it ran in your company's copy of the template, and nothing else about the repository. Once a practice your agent brought in has merged, `/forge:adopt` or `/forge:port` tells Velta which practice it was, and nothing about where it went.
+Your code stays in your own repositories. What reaches Velta is your sign-in, your plugin's version and what your agent asks the library. When `/forge:setup` finishes, it also tells Velta whether it ran in your company's copy of the template, and nothing else about the repository. Once a practice your agent brought in has merged, `/forge:adopt` or `/forge:port` tells Velta which practice it was, and nothing about where it went. The migration board `/forge:bump` opens runs on your own computer. Your choices, reasons and notes stay in your copy and are never sent to Velta.
 
-The plugin holds skills and the address of the Forge server, and nothing else. Anyone can install it. What your agent can read through it depends on what your company has access to. To learn what Forge offers your team, see [thinkvelta.ai/forge](https://thinkvelta.ai/forge/), or [contact us](https://thinkvelta.ai/contact/).
+The plugin holds skills, the migration board they open and the address of the Forge server, and nothing else. Anyone can install it. What your agent can read through it depends on what your company has access to. To learn what Forge offers your team, see [thinkvelta.ai/forge](https://thinkvelta.ai/forge/), or [contact us](https://thinkvelta.ai/contact/).
 
 ## Requirements
 
 - Claude Code 2.1.292 or later, kept up to date.
 - A Velta Forge account. An admin of your company adds your work address.
+- For the migration board, Python 3.9 or later as `python3`, on macOS, Linux or WSL.
 
 ## Install
 
@@ -99,13 +101,27 @@ Then they run `/reload-plugins`, or start a new session at the repository's root
 
 - **A repository that was never built from the template.** Your agent checks what each item builds on against your code. It then says which items fit now, which come after others and which have to wait. An item you already have in place is proven with that item's own checks and written into the record, so you are not asked to take it again.
 - **A project that follows your company's copy of the template.** It lists how each item arrives. Items reach a project through the copy, so nothing is brought in by hand.
-- **Your company's copy of the template.** Items come in with a release, one by one, so it only says so.
+- **Your company's copy of the template.** Items come in with a release, so it only points to `/forge:bump`.
 
 `/forge:port <item-id>` brings one item into a repository that follows no copy. Your agent adapts the item to your code, keeps what your team changed, and shows you the files it will add or edit before it touches any. A CI check goes into your existing test workflow. The pull request opens once the item's own checks pass, and it carries the item's entry in the `.forge/` record. The item counts as brought in when your team merges it. A record can also decline an item, and `/forge:adopt` then leaves it out until your company owns a newer version of it.
 
 To see the list without being asked anything and without a file changing, run `/forge:adopt list only`.
 
 Both use the [GitHub CLI](https://cli.github.com/), signed in as you. It reads the repository's pull requests, opens the one `/forge:port` prepares and, in a project that follows your copy, reads the copy's record.
+
+## Choose what a release brings
+
+When your company owns a newer Velta release than your copy of the template brought in, run `/forge:bump` in the copy. Your agent compares the release with the copy's `.forge/` record and with the code your team changed. It then opens the migration board, a page on your own computer:
+
+- **What's coming** shows what the release brings.
+- **Decide** asks only about the items that need you: one that touches code your team changed, one that could not be checked against it, or one you declined last time. The items that apply cleanly start taken. Where the release changes a file your team changed, it shows both changes line by line, and what looks like a password or a key is dotted out.
+- **Start** shows what the migration takes, such as its pull requests and files, and who merges.
+
+This version of the plugin does not land the items in your copy yet. The board keeps your choices while your company owns the same release. A board for a newer release keeps your reasons and notes, and asks for the choices again. This version also brings nothing yet into a project that follows your copy.
+
+A declined item comes back on every later board with your reason and what changed since. Your agent says which ones are worth another look before the board opens. When your company owns nothing newer, the board holds only what the copy declined. When you leave all of it declined and close the board, your agent writes the declines into `.forge/items.yml` and offers a pull request with them, which it opens with the GitHub CLI.
+
+Leave a note for Claude on any item, such as what to keep intact or a question. Run `/forge:board` in the Claude Code session in your copy, or paste what "Copy for Claude" copies, and Claude answers on the item's card. The page works while that session is open. `/forge:board` brings it back in a new one, at the same address unless another port had to be taken, with your choices and notes, which are kept in `.tmp/forge-board/` and never committed.
 
 ## The `.forge/` record
 
@@ -139,7 +155,7 @@ claude plugin marketplace update velta-forge
 claude plugin update forge@velta-forge
 ```
 
-A skill that needs a newer plugin stops and prints these steps. Questions about your practices keep working on an older plugin.
+A skill that needs a newer plugin stops and prints these steps. `/forge:bump` always needs the latest version. Questions about your practices keep working on an older plugin.
 
 ## Uninstall
 
