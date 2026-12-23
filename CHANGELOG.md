@@ -6,6 +6,8 @@ Every release of the forge plugin, newest first. The format follows [Keep a Chan
 
 ### Added
 
+- `/forge:adopt`, which lists the items your company owns that a repository could still take and how each one arrives. In a repository that was never built from the template, it checks what each item builds on against your code, and records the items you already have in place.
+- `/forge:port`, which brings one item into a repository that follows no copy of the template, in one pull request, proven by the item's own checks and recorded in `.forge/items.yml`.
 - The Velta Forge icon for the plugin's listing, and the Forge mark and links in the README.
 
 ### Changed
