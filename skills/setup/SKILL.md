@@ -85,7 +85,7 @@ Its rules:
    - At least one of the two pairs appears. With both, `declined` is greater than `holds`, or equal to it with `declined_from` later than `from`.
    - `holds` and `declined` are whole numbers of 1 or more.
    - `date` is the date of the change, a real date written `YYYY-MM-DD`. Every item has one.
-   - `note` is text, in double quotes. It is optional. In a project that follows a copy, the note `Declined in the copy.` marks a decline that only mirrors the copy's.
+   - `note` is text, in double quotes. It is optional. In a project that follows a copy, the note `Declined in the copy.` marks a decline that only mirrors the copy's, and the note `Taken straight from Velta.` marks an item the project holds as an exception, without the copy.
 8. `from`, `declined_from` and `brought_in` are release labels: `v`, then two whole numbers joined by a dot, such as `v2.6`.
 
 A key order that differs from rule 7 is no break. Rewrite nothing for it.

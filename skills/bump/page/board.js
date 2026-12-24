@@ -45,7 +45,7 @@
   ];
   var STAGES = {
     queued: "Queued", building: "Building", "pr-open": "Pull request open", checks: "Checks running", review: "In review",
-    waiting: "Waits for you", failed: "Failed", merged: "Merged"
+    waiting: "Waits for you", failed: "Failed", merged: "Merged", dropped: "Left out"
   };
   var TRACK = ["Queued", "Building", "Pull request", "Checks", "Review", "Merged"];
   var TRACK_AT = { queued: 0, building: 1, "pr-open": 2, checks: 3, review: 4, waiting: 5, merged: 6 };
@@ -1901,7 +1901,7 @@
       })),
       h("fieldset", { disabled: handed }, h("legend", null, "How it runs"),
         onOff("workflows", "Velta's migration workflow", "Recommended", settings.workflows ? "On the workflow definitions Velta ships." : "Off. It runs on subagents instead, which build slower."),
-        onOff("reports", "Reports to Velta", null, settings.reports ? "Findings the session fixes go to Velta, never your code." : "Off. Findings the session fixes stay in your copy.")));
+        onOff("reports", "Reports to Velta", null, settings.reports ? "Findings the session fixes can go to Velta, never your code. This version of the plugin cannot send them yet." : "Off. Findings the session fixes stay in your copy.")));
   }
 
   /* One hand-over at a time: a second click while the first is on its way does nothing.
@@ -1966,7 +1966,7 @@
     var lanes = lanesOf(bundles.filter(function (bundle) { return trunk.indexOf(bundle) < 0; }), phone() ? 1 : state.cost.at_once);
     var legs = lanes.reduce(function (most, lane) { return Math.max(most, endOf(lane)); }, 0);
     var again = state.declined_only;
-    function past(some) { return some.every(function (one) { return one.column === "merged"; }) ? " past" : ""; }
+    function past(some) { return some.every(function (one) { return one.column === "merged" || one.column === "dropped"; }) ? " past" : ""; }
     /* The line goes on in full only behind a stop that has merged, with every stop before it on its lane. */
     function leg(bundle, at, before) {
       return h("li", { class: "leg-stop" + (live ? " " + bundle.column + past(before.concat(bundle)) : ""), key: bundle.id, vars: { "--at": at } }, stop(bundle));
@@ -2063,12 +2063,6 @@
     }).filter(Boolean).join(", ");
   }
 
-  function whyWaits(bundle) {
-    if (bundle.waits_because) return sentence(bundle.waits_because);
-    if (bundle.stage === "failed") return "It failed. The Claude session says why.";
-    return bundle.touches ? "It touches " + met(bundle.touches) + ", so it waits for you to confirm it." : "It waits for you to merge it.";
-  }
-
   function logLines(id) {
     return state.run.log.filter(function (one) { return !id || one.bundle === id; })
       .map(function (one, n) { return { at: one.at, text: one.text, n: n }; })
@@ -2128,11 +2122,12 @@
     var held = inLane(column);
     return h("section", { key: column, id: "lane-" + column, class: "lane " + column + (held.length ? "" : " empty"), role: phone() ? "tabpanel" : null, "aria-labelledby": phone() ? "lane-tab-" + column : "head-" + column },
       h("h2", { id: "head-" + column }, h("span", null, lane[1]), roll(held.length)),
+      column === "you" && held.length ? h("p", { class: "quiet" }, "Tell Claude in the session once you merged one, and it goes on.") : null,
       held.length ? cards(column, held) : h("p", { class: "quiet" }, lane[2]));
   }
 
   function afterText(bundle) {
-    var names = bundle.needs.map(findBundle).filter(function (one) { return one && one.stage !== "merged"; }).map(function (one) { return one.title; });
+    var names = bundle.needs.map(findBundle).filter(function (one) { return one && one.stage !== "merged" && one.stage !== "dropped"; }).map(function (one) { return one.title; });
     return names.length ? "Starts once " + list(names) + (names.length === 1 ? " merges" : " merge") : "";
   }
 
@@ -2160,7 +2155,7 @@
     return [
       its.some(function (one) { return unseen(one).length; }) ? ["spark", "Claude answered"] : null,
       bundle.finding ? [fixed ? "check" : "pencil", fixed ? "Reviewer finding fixed" : "Reviewer finding, being fixed"] : null,
-      bundle.touches && !(bundle.column === "you" && /lines? you changed|of your own/.test(whyWaits(bundle))) ? ["person", "Touches " + met(bundle.touches)] : null,
+      bundle.touches ? ["person", "Touches " + met(bundle.touches)] : null,
       notes ? ["note", count(notes, "note") + " for Claude"] : null,
       its.some(function (one) { return one.script; }) ? ["terminal", "Renames in your files"] : null
     ].filter(Boolean).map(function (one) { return h("p", { class: "flag", key: one[1] }, icon(one[0]), h("span", null, one[1])); });
@@ -2175,7 +2170,7 @@
         h("h3", null, h("button", { type: "button", id: id, "aria-haspopup": "dialog", "aria-expanded": ui.sheet === bundle.id ? "true" : "false", onclick: function () { openSheet(bundle.id, id); } }, h("span", null, bundle.title))), pullLink(bundle.pr)),
       h("p", { class: "quiet" }, kindsOf(bundle), sizeText(bundle.size) ? [h("br"), sizeText(bundle.size)] : null),
       moving ? [track(bundle), h("p", { class: "stage" }, STAGES[bundle.stage] || bundle.stage)] : null,
-      column === "you" ? h("p", { class: "why wrap" }, whyWaits(bundle)) : null,
+      column === "you" ? h("p", { class: "why wrap" }, sentence(bundle.waits_because)) : null,
       after ? h("p", { class: "flag" }, icon("clock"), h("span", { class: "wrap" }, after)) : null,
       flags(bundle),
       column === "you" ? mergeLink(bundle, first ? "primary small" : "outline small") : null);
@@ -2278,11 +2273,15 @@
     var picked = its.find(function (one) { return one.id === ui.picked[bundle.id]; }) || its[0];
     var log = logLines(bundle.id);
     return [
-      bundle.column === "you" ? h("section", { class: "wait-box", key: "waits" }, h("p", { class: "wrap" }, whyWaits(bundle)), mergeLink(bundle, "primary")) : null,
+      bundle.column === "you" ? h("section", { class: "wait-box", key: "waits" }, h("p", { class: "wrap" }, sentence(bundle.waits_because)), mergeLink(bundle, "primary")) : null,
       after ? h("p", { class: "flag", key: "after" }, icon("clock"), h("span", null, after + ".")) : null,
       merged ? tooLate(bundle.items) : null,
       merged ? mergedLine(bundle) : bundle.stage in TRACK_AT ? h("div", { key: "track" }, track(bundle, true)) : null,
       bundle.finding ? findingView(bundle.finding) : null,
+      (bundle.skipped || []).length ? h("section", { key: "skipped" }, h("h3", null, "Versions left alone"),
+        h("ul", { class: "sheet-items" }, bundle.skipped.map(function (one, n) {
+          return h("li", { key: n }, h("b", { class: "wrap" }, one.name), h("p", { class: "quiet" }, (one.yours ? "You have " + one.yours + ". " : "") + "Velta's is " + one.velta + ", in ", h("code", { class: "path" }, parts(one.file))));
+        }))) : null,
       h("section", { key: "items" }, h("h3", null, count(its.length, "item") + " in this pull request"), h("ul", { class: "sheet-items" }, its.map(function (one) {
         return h("li", { key: one.id }, h("div", null, h("b", { class: "wrap" }, nameOf(one)), h("span", { class: "quiet" }, one.range)),
           h("p", { class: "quiet" }, KINDS[one.kind] || one.kind),

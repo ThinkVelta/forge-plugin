@@ -1,6 +1,6 @@
 ---
 name: port
-description: Brings one Velta Forge item your company owns into a repository that follows no copy of the template, adapted to the repository, proven by the item's own validations and recorded in .forge/items.yml, in one pull request for your team to review. Use it only when the developer asks to bring in a named item, or runs /forge:port.
+description: Brings one Velta Forge item your company owns into a repository that follows no copy of the template, or as an exception into a project that does, adapted to the repository, proven by the item's own validations and recorded in .forge/items.yml, in one pull request for your team to review. Use it only when the developer asks to bring in a named item, or runs /forge:port.
 argument-hint: "<item-id>"
 disable-model-invocation: false
 allowed-tools: mcp__plugin_forge_forge__whoami mcp__plugin_forge_forge__list_items mcp__plugin_forge_forge__read_item mcp__plugin_forge_forge__read_package mcp__plugin_forge_forge__read_item_text mcp__plugin_forge_forge__read_template_file mcp__plugin_forge_forge__read_proof mcp__plugin_forge_forge__report_item
@@ -29,7 +29,7 @@ When `.forge/config.yml` names another company than `whoami` gave, name both and
 Then refuse where items arrive with the template:
 
 - In a copy of the template (setup's step 3 found it to be one, or `.forge/config.yml` has `copy: true`): "<repository> is your copy of the template, so items reach it with the template, not by hand. `/forge:bump` opens the migration board." Stop.
-- In a project whose `.forge/config.yml` has `follows`: "<repository> follows your copy of the template, so items reach it with the template, not by hand. `/forge:adopt` lists how each one arrives." Stop.
+- In a project whose `.forge/config.yml` has `follows`: say "<repository> follows your copy of the template, <follows>, which decides what its projects hold. Items reach it with `/forge:bump` here, once the copy holds them. Bringing <item> in straight from Velta is an exception to that, which the record names, and the next `/forge:bump` here leaves it as it is." Ask whether <company> wants that exception for this item. Stop, unless the developer says yes to exactly that.
 - When neither holds and the repository has a `.copier-answers.yml`, ask whether it was generated from the company's copy of the template. If it was, say that it is not connected to that copy yet and that bringing an item in by hand would bypass the copy, and stop.
 
 ## 2. Find the item
@@ -136,7 +136,7 @@ Show each validation with "passed", "failed" or "does not apply". When one fails
 Write the item's entry in `.forge/items.yml`, by the record's rules in setup's step 3:
 
 - `holds` is the owned version and `from` its owned release, both from step 2, and `date` is today's date as `date +%F` prints it.
-- A `declined` pair and its note go, and an older `holds` pair is replaced. A note says in a few words what was adapted, when something was.
+- A `declined` pair and its note go, and an older `holds` pair is replaced. A note says in a few words what was adapted, when something was. In a project that follows a copy, the note is exactly `Taken straight from Velta.`, which is how `/forge:bump` tells the exception, and the pull request says what was adapted.
 - Every other line stays as it is. A new file starts with the comment line the rules give, then `repository` with the name from setup's step 2, then `items`. When the repository has no such name, ask for it.
 
 ## 9. Open the pull request

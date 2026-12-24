@@ -1,6 +1,6 @@
 ---
 name: bump
-description: Opens the migration board in your company's copy of the Velta Forge template, a page on the developer's own machine where they take or decline each item that the release the company owns brings, or take back what the copy declined before. It needs the latest forge plugin, raises earlier declines worth another look, finds the items that touch code the team changed, and records the declines of a closed board in .forge/items.yml. Use it when the developer wants to bring a newer Velta release into the copy, asks for the migration board, or runs /forge:bump.
+description: Brings a newer Velta release into your company's copy of the Velta Forge template, or the copy's newer version into a project that follows it. In the copy it opens the migration board, a page on the developer's own machine where they take or decline each item, then lands what they took in small pull requests, proves each item, and merges as far as the developer allowed. In a project it opens one pull request, with nothing to decide. Use it when the developer wants to bring in a newer Velta release, asks for the migration board, or runs /forge:bump, also to pick up a migration that is running.
 disable-model-invocation: false
 allowed-tools:
   - mcp__plugin_forge_forge__whoami
@@ -19,16 +19,19 @@ allowed-tools:
   - Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/bump/board.py" answer --file *)
   - Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/bump/board.py" record-lines)
   - Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/bump/board.py" stop)
+  - Bash(uv run -q --script "${CLAUDE_PLUGIN_ROOT}/skills/bump/land.py" *)
+  - Bash(uv run -q --script "${CLAUDE_PLUGIN_ROOT}/skills/bump/follow.py" *)
+  - Bash(uv --version)
   - Bash(shasum -a 256 *)
   - Edit(.tmp/forge-board/**)
   - Write(.tmp/forge-board/**)
 ---
 
-# Open the migration board
+# Bring in a newer version
 
 This skill is part of forge plugin version 0.1.0.
 
-Work through the steps in order. Where a step says stop, end the skill there. Before step 9, write only inside `.tmp/forge-board/`. Every path is relative to the root that `git rev-parse --show-toplevel` prints.
+Work through the steps in order. Where a step says stop, end the skill there. Before step 8, write only inside `.tmp/forge-board/`. Every path is relative to the root that `git rev-parse --show-toplevel` prints.
 
 These hold in every step, in what you say and in every file you write:
 
@@ -42,6 +45,12 @@ The board is run by one script. Run each of its commands as exactly this one lin
 
 ```shell
 python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/bump/board.py" <command>
+```
+
+What the board took is landed by another script, the engine. Run each of its commands as exactly this one line too:
+
+```shell
+uv run -q --script "${CLAUDE_PLUGIN_ROOT}/skills/bump/land.py" <command>
 ```
 
 A command that refuses says why in plain words. Show that, and stop unless the step says otherwise.
@@ -61,11 +70,15 @@ When `.forge/config.yml` names another company than `whoami` gave, name both, sa
 
 Take the first case that fits:
 
-- **`.forge/config.yml` has `follows`**: "This repository follows <follows>, your copy of the template, at <follows_version>. This version of the plugin brings nothing into a project that follows a copy yet, so nothing changed. The board belongs to the copy, so run `/forge:bump` in <follows>. `/forge:adopt` here lists how each item would arrive." Stop.
+- **`.forge/config.yml` has `follows`**: say "This repository follows <follows>, your copy of the template, at <follows_version>." Then read `${CLAUDE_PLUGIN_ROOT}/skills/bump/follow.md`, do what it says, and stop.
 - **It is no copy**: setup's step 3 did not find it to be one, and `.forge/config.yml` has no `copy: true`. Say "<repository> follows no copy of the template, so there is nothing to bump. `/forge:adopt` lists what it can take, and `/forge:port <item-id>` brings one item in." When it holds a `.copier-answers.yml`, say instead that it follows no copy on record, and that if it was generated from <company>'s copy, it is not connected to that copy yet, so nothing can be brought in here. Stop.
 - **Anything else** is <company>'s copy. Go on.
 
-The base is the branch the repository's own instructions name for pull requests, or else the default branch, which `git ls-remote --quiet --symref origin HEAD` prints. Run `git fetch origin`, then `git rev-list --count "HEAD..origin/<base>"`. Above 0, say that this checkout is that many commits behind <base>, that the board would compare old files, and to pull and run `/forge:bump` again. Stop. When origin cannot be read, say so and go by this checkout alone.
+The base is the branch the repository's own instructions name for pull requests, or else the default branch, which `git ls-remote --quiet --symref origin HEAD` prints.
+
+When `status` prints that `phase` is `running`, go to step 3 at once: a running migration works from origin, whatever this checkout holds.
+
+Run `git fetch origin`, then `git rev-list --count "HEAD..origin/<base>"`. Above 0, say that this checkout is that many commits behind <base>, that the board would compare old files, and to pull and run `/forge:bump` again. Stop. When origin cannot be read, say so and go by this checkout alone.
 
 From here on, "the record" is `.forge/items.yml` as `git show "origin/<base>:.forge/items.yml"` prints it, with the entries this checkout added. When there is no record, or it has no `version` and `brought_in`, say "This copy has no record of the versions it holds, so nothing tells what a release would change in it." When `git log --oneline -- .forge/items.yml` lists a commit, say to restore the file from git. Otherwise say to ask Velta for the record this copy was handed over with, at https://thinkvelta.ai/contact/. Then stop, and never write a record yourself.
 
@@ -85,7 +98,7 @@ Run `status`.
 
 - It says there is no board yet: go on.
 - It says the board was opened by another version of the plugin: go on. Step 6 opens it again with the choices and notes that still hold.
-- `phase` is `running`: say "A migration is running in this copy already, with <merged> of <total> merged." Start the page as step 7 does, give its address, and stop.
+- `phase` is `running`: say "A migration is running in this copy already, with <merged> of <total> merged." Then read `${CLAUDE_PLUGIN_ROOT}/skills/bump/land.md`, do what "Pick a migration up again" says there, and stop.
 - Any other phase: go on. Step 6 opens the new board with what still holds from this one.
 - `python3` is missing or too old: say "The migration board needs Python 3.9 or newer as `python3`. Install it, then run `/forge:bump` again." Stop.
 
@@ -100,6 +113,9 @@ Call `list_items` without a filter, and again with each `next_offset` until it i
 | New | There is no entry | yes |
 | Newer than what the copy holds | Anything else | yes |
 
+An entry whose `from` is newer than `brought_in` landed in a migration that has not ended, perhaps on another machine. When there is one, say "A migration to Release <owned_release> is under way in this copy: <n> items landed already, so the board holds the rest."
+
+- **Such an entry exists, and the board would hold nothing, or only items the record declines at their owned version**: only the end of that migration is missing. Offer a pull request that sets `version` one higher and `brought_in` to <owned_release> in `.forge/items.yml`, opened as step 9's point 5 says, with "chore: record the end of the migration" for both. Stop.
 - **Nothing is on the board**: say "Nothing to bring in. <repository> holds every item up to Release <owned_release>, the release <company> owns." Stop.
 - **`owned_release` equals `brought_in` and every item on the board was declined**: this is a board of declined items only.
 
@@ -154,17 +170,9 @@ When the developer wants you to stop waiting, stop the background `wait` and say
 
 ## 8. Start
 
-This version of the plugin lands no items. Everything that follows from that is in this step.
+Before the board opens, say: "Nothing in your copy changes until you press Start. After that, each part of the migration lands as a pull request of its own, and merges the way you picked on the board."
 
-Before the board opens, say: "This version of the plugin does not land items in your copy yet. The board keeps your choices while your company owns the same release."
-
-When the developer pressed Start:
-
-1. Run `hold --line "This version of the plugin does not land items yet. Nothing in your copy changed, and the board keeps every choice while your company owns the same release."`
-2. Say "You pressed Start, with <n> items taken and <m> declined. This version of the plugin does not land items yet, so nothing in your copy changed. The board keeps every choice and note, and `/forge:bump` picks them up again while your company owns the same release."
-3. Wait again, as step 7 says.
-
-Never say that a migration started, and never land an item by hand in its place, not even when asked.
+When the developer pressed Start, say "You pressed Start, with <n> items taken and <m> declined." Then read `${CLAUDE_PLUGIN_ROOT}/skills/bump/land.md` and do what it says. Never land an item by hand in its place, not even when asked.
 
 ## 9. Close
 

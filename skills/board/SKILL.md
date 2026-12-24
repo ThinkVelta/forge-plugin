@@ -15,6 +15,7 @@ allowed-tools:
   - Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/bump/board.py" hold --line *)
   - Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/bump/board.py" record-lines)
   - Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/bump/board.py" stop)
+  - Bash(uv run -q --script "${CLAUDE_PLUGIN_ROOT}/skills/bump/land.py" *)
   - Edit(.tmp/forge-board/**)
   - Write(.tmp/forge-board/**)
 ---
@@ -75,4 +76,5 @@ When a `wait` of this session still runs, stop here. Otherwise run `status` and 
 - `deciding`: run `wait --after <last_event>` as a background command, with the `last_event` from step 1, and end your turn. When it ends, go on as step 7 of the bump skill says.
 - `handed`: Start was pressed while no session listened. Do step 8 of the bump skill, with the counts from `status`, and wait after its `last_event`.
 - `closed`: the board was closed while no session listened. When `.forge/items.yml` already records these declines at the versions `record-lines` prints, say so. Otherwise do step 9 of the bump skill, where the base is found as its step 2 says.
-- `running` or `done`: stop.
+- `running`: when this session does not land the migration itself, say that `/forge:bump` shows where it stands, and picks it up when the session that ran it is gone. Stop.
+- `done`: stop.

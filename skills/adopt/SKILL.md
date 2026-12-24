@@ -24,7 +24,7 @@ When `.forge/config.yml` names another company than `whoami` gave, name both, sa
 
 ## 2. Say how items reach this repository
 
-- **The company's copy of the template**: setup's step 3 found it to be a copy, or `.forge/config.yml` has `copy: true`. Say "This is <repository>, <company>'s copy of the template. `/forge:bump` opens the migration board, where you take or decline each item a release brings. This version of the plugin does not land the items yet." Stop.
+- **The company's copy of the template**: setup's step 3 found it to be a copy, or `.forge/config.yml` has `copy: true`. Say "This is <repository>, <company>'s copy of the template. `/forge:bump` opens the migration board, where you take or decline each item a release brings, and lands what you took." Stop.
 - **A project that follows the copy**: `.forge/config.yml` has `follows`. Do steps 3 and 4, and step 10 when the developer leaves an item out.
 - **Any other repository**: do step 3, then go on from step 5. When it holds a `.copier-answers.yml`, first ask whether it was generated from the company's copy of the template. If it was, say that it is not connected to that copy yet and that items brought in by hand would bypass the copy, and stop. A list-only run says that this is not known and goes on.
 
@@ -45,7 +45,7 @@ Give each item the first state that fits its entry in the record:
 | New here | There is no `holds` |
 | Newer than what it holds | Anything else |
 
-A decline older than what the company owns now has ended. List that item as new, or as newer than what the repository holds, and do not mention the decline.
+A decline older than what the company owns now has ended, but not in a project that follows the copy. List that item as new, or as newer than what the repository holds, and do not mention the decline.
 
 Every list this skill shows holds only items the company owns. Never add an item, a version or a count from `newer`.
 
@@ -65,15 +65,15 @@ Show the items that are not up to date, in this form, and say in one line how ma
 
 | State | Item | How it arrives |
 | - | - | - |
-| Newer than what it holds | Test rules v2.1 | Your copy holds it. This version of the plugin cannot bring it here yet. |
-| Newer than what it holds | Commit format v3.0 | Your copy holds version 2, which this version of the plugin cannot bring here yet. Version 3 comes once your copy takes it. |
+| Newer than what it holds | Test rules v2.1 | Your copy holds it, so `/forge:bump` here brings it in |
+| Newer than what it holds | Commit format v3.0 | Your copy holds version 2, which `/forge:bump` here brings in. Version 3 comes once your copy takes it. |
 | New here | Deploy gate v1.0 | Once your copy takes it |
 | Declined in your copy | Release versioning v1.0 | Stays out until your copy takes it |
 | Declined here | Quiet commands v1.2 | Stays out: "We keep our own runner." |
 
 Take the first row that fits each item:
 
-1. **Declined here**: step 3 gave it that state, and the decline does not only mirror the copy's. Show its note.
+1. **Declined here**: this project's entry has `declined`, whatever the version, and it does not only mirror the copy's. Show its note. It stays out until the developer takes the decline out of the record.
 2. **Your copy holds it**: the copy's record holds what the company owns, by the rule for "Up to date" in step 3.
 3. **Your copy holds an earlier version**: the copy holds less than the company owns, but a newer version than this project holds or ever declined, or the same version from a later release. Name the version the copy holds, and say that the rest comes once the copy takes it, or that the copy declined it.
 4. **Declined in your copy**: the copy's record declines it, by the rule for "Declined here" in step 3.
@@ -81,8 +81,8 @@ Take the first row that fits each item:
 
 Then point to what comes next, and bring nothing in by hand:
 
-- When any fits row 2 or 3: "Your copy already holds <those items>. This version of the plugin does not bring them into a project yet."
-- When any fits row 3 or 5: "Next, `/forge:bump` in `<follows>` opens the migration board, where your copy takes or declines each item of the release <company> owns. This version of the plugin does not land the items yet."
+- When any fits row 2 or 3: "Your copy already holds <those items>. `/forge:bump` here brings them in, in one pull request, with nothing to decide."
+- When any fits row 3 or 5: "Next, `/forge:bump` in `<follows>` opens the migration board, where your copy takes or declines each item of the release <company> owns."
 - When neither applies: "Nothing to bring in." Name the declined items that stay out.
 
 ## 5. Find what is in review or has landed
