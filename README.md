@@ -18,6 +18,7 @@
   <a href="https://thinkvelta.ai/forge/">Velta Forge</a> &middot;
   <a href="#install">Install</a> &middot;
   <a href="#sign-in">Sign in</a> &middot;
+  <a href="#start-a-new-product">Start a new product</a> &middot;
   <a href="#set-up-a-repository">Set up a repository</a> &middot;
   <a href="#bring-practices-in">Bring practices in</a> &middot;
   <a href="#choose-what-a-release-brings">Choose what a release brings</a> &middot;
@@ -34,6 +35,7 @@ The plugin holds skills, the migration board they open and the address of the Fo
 
 - Claude Code 2.1.292 or later, kept up to date.
 - A Velta Forge account. An admin of your company adds your work address.
+- To start a new product, [uv](https://docs.astral.sh/uv/) 0.9.17 or later and the [GitHub CLI](https://cli.github.com/), signed in as you, on macOS, Linux or WSL.
 - For the migration board, Python 3.9 or later as `python3`, on macOS, Linux or WSL.
 
 ## Install
@@ -62,9 +64,23 @@ The plugin's server asks you to sign in once:
 
 Claude Code keeps you signed in after that. An address no company has added cannot sign in. The sign-in page says so and links to [Velta Forge](https://thinkvelta.ai/forge/).
 
+## Start a new product
+
+Run `/forge:scaffold` and say what you want to build. You can start it in any folder where the plugin is on:
+
+```text
+/forge:scaffold a meal planner for busy families, in the browser and on their phones
+```
+
+Claude proposes which parts the product needs, such as a backend, a web app, a public site or a mobile app. It explains the choices that are hard to change later, like the product's name and the identifier a mobile app keeps in the stores. Ask questions, add context or change your mind at any point.
+
+Before anything is written, you see the whole setup in one overview. After your yes, Claude creates the product's workspace, its first repository, in a new folder. Open Claude Code there and run `/setup`, which adds the other parts and connects GitHub.
+
+The product comes from your company's copy of the template, which your own GitHub account has to be able to read. Nothing about the product is sent to Velta, and you need no Velta Forge sign-in for it. When something is missing, such as a tool or access to the template, Claude says how to fix it and leaves nothing half made.
+
 ## Set up a repository
 
-Start Claude Code at the repository's root and run `/forge:setup`. It checks that you are signed in and that your plugin is new enough. It then checks the repository's `.forge/` record and writes two files:
+This connects a repository that already exists. Start Claude Code at the repository's root and run `/forge:setup`. It checks that you are signed in and that your plugin is new enough. It then checks the repository's `.forge/` record and writes two files:
 
 - `.forge/config.yml`, which records your company for the repository.
 - `.claude/settings.json`, which adds our marketplace with auto-update and turns the plugin on for the repository.

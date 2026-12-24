@@ -36,7 +36,7 @@ Then say "Signed in as <address> for <company>."
 
 ## 2. Find the repository
 
-Run `git rev-parse --show-toplevel`. When it fails, say "This folder is not a git repository, so there is nothing to record here. Run `/forge:setup` inside one of your repositories." and stop.
+Run `git rev-parse --show-toplevel`. When it fails, say "This folder is not a git repository, so there is nothing to record here. Run `/forge:setup` inside one of your repositories. To start a new product, run `/forge:scaffold`." and stop.
 
 Run `git rev-parse --show-prefix`. When it prints a folder, this session started below the repository's root. Claude Code reads `.claude/settings.json` only from the folder a session starts in, so the plugin would not turn on here. Ask the developer to start Claude Code at the repository's root and run `/forge:setup` there, then stop. From here on, every path is relative to the root.
 
