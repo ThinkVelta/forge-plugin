@@ -67,11 +67,13 @@ A command that refuses prints one sentence. Say in your own words what it means 
 
 ## Step 1: Describe your product
 
-When they already said what they want to build, show this step as recorded.
+When they already said what they want to build, show this step as recorded, with the last line below kept under it: it says what this conversation creates.
 
 > ## Step 1 of 5: Describe your product
 >
 > Tell me what you want to build, who uses it, and whether they use it in a browser, on a phone or both.
+>
+> These five steps create your product's workspace. You then start `/setup` in it, which builds the parts you pick here.
 
 ## Step 2: Choose the parts
 
