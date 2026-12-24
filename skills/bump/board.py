@@ -60,7 +60,9 @@ COLUMNS = {
     "waiting": "you",
     "failed": "you",
     "merged": "merged",
+    "dropped": "dropped",
 }
+OVER = ("merged", "dropped")
 LOCKED = {
     "handed": "The board is with your Claude session, so its choices are locked.",
     "running": "The migration is running, so its choices are locked.",
@@ -328,6 +330,19 @@ RUN = shape(
                             extra=True,
                         )
                     ),
+                    # The versions a bundle left as the copy has them. yours is null where the team wrote the version
+                    # another way.
+                    "skipped": many(
+                        shape(
+                            {
+                                "item": item_id,
+                                "file": text(1000),
+                                "name": text(300),
+                                "yours": maybe(text(300)),
+                                "velta": text(300),
+                            }
+                        )
+                    ),
                     "waits_because": maybe(text(2000)),
                     "merged_at": maybe(when),
                     "merged_by": maybe(text(200)),
@@ -339,7 +354,6 @@ RUN = shape(
     },
     {
         "started_by": maybe(text(200)),
-        "engine": maybe(text(40)),
         "estimate_minutes": maybe(number()),
         "log": many(shape({"at": when, "text": text(4000)}, {"bundle": maybe(text(40))}, extra=True), most=20000),
     },
@@ -408,10 +422,10 @@ def related_run(plan, choices):
                 elif each in placed:
                     faults.append("%s.items: %s is already in bundle %s" % (path, each, placed[each]))
                 placed.setdefault(each, bundle["id"])
-            if bundle["stage"] == "failed" and not bundle.get("waits_because"):
-                faults.append("%s.waits_because: a failed bundle says why" % path)
-            if run["finished"] and bundle["stage"] != "merged":
-                faults.append("%s.stage: the run is finished, so every bundle must be merged" % path)
+            if bundle["stage"] in ("waiting", "failed") and not bundle.get("waits_because"):
+                faults.append("%s.waits_because: a waiting or failed bundle says why" % path)
+            if run["finished"] and bundle["stage"] not in OVER:
+                faults.append("%s.stage: the run is finished, so every bundle must be merged or dropped" % path)
         if run["finished"] and moment(run["finished"]) < moment(run["started"]):
             faults.append("finished: is before started")
 
@@ -648,6 +662,12 @@ def numbered(groups, needs):
     order = []
     while len(order) < len(groups):
         order.append(next(at for at in range(len(groups)) if at not in order and needs[at] <= set(order)))
+    files = [{each for item in group for each in item["files"] if not each.startswith(".forge/")} for group in groups]
+    for place, at in enumerate(order):
+        # Two pull requests that edit one file would meet there, so the later one waits for the earlier.
+        for before in reversed(order[:place]):
+            if files[at] & files[before] and before not in closure(at, dict(enumerate(needs))):
+                needs[at] = needs[at] | {before}
     return [
         {
             "id": "B-%d" % (place + 1),
@@ -937,15 +957,22 @@ def shown_run(run, ties):
         log=run.get("log", []),
         bundles=bundles,
         merged=sum(1 for bundle in bundles if bundle["column"] == "merged"),
-        total=len(bundles),
+        total=sum(1 for bundle in bundles if bundle["column"] != "dropped"),
         waiting=sum(1 for bundle in bundles if bundle["column"] == "you"),
         minutes_left=left,
     )
 
 
 def done_of(run, items):
-    taken = [item for item in items if item["choice"] == "take"]
+    dropped = {
+        key: bundle["waits_because"]
+        for bundle in run["bundles"]
+        if bundle["stage"] == "dropped"
+        for key in bundle["items"]
+    }
+    taken = [item for item in items if item["choice"] == "take" and item["id"] not in dropped]
     declined = [item for item in items if item["choice"] == "decline"]
+    declined += [dict(item, reason=dropped[item["id"]]) for item in items if item["id"] in dropped]
     return {
         "version": run["version"],
         "brought_in": run["to"],
@@ -960,7 +987,7 @@ def done_of(run, items):
                 "merged_by": bundle.get("merged_by"),
             }
             for bundle in run["bundles"]
-            if bundle.get("pr")
+            if bundle["stage"] == "merged"
         ],
         "minutes": minutes_between(run["started"], moment(run["finished"])),
     }
@@ -1619,21 +1646,6 @@ def command_hold(store, options):
     show({"phase": store.change(hold)["phase"]})
 
 
-def command_run(store, options):
-    run = read_json(options.file)
-    with store.locked():
-        plan, board, _ = store.parts()
-        if board["phase"] not in ("handed", "running"):
-            raise Refused("The developer has not pressed Start, so no run can be shown.")
-        checked(run, RUN, related_run(plan, choices_of(plan, board["decisions"])))
-        store.save("run.json", run)
-        if board["phase"] == "handed":
-            board["phase"], board["event"] = "running", None
-            store.save("board.json", board)
-    state = store.state()
-    show({"phase": state["phase"], "merged": state["run"]["merged"], "total": state["run"]["total"]})
-
-
 # ---------------------------------------------------------------- the record
 
 
@@ -2141,7 +2153,6 @@ COMMANDS = {
     "notes": command_notes,
     "answer": command_answer,
     "hold": command_hold,
-    "run": command_run,
     "record-lines": command_record_lines,
     "stop": command_stop,
     "lines": command_lines,
@@ -2166,7 +2177,6 @@ def parser():
     command("notes", "print the waiting notes and mark them read")
     command("answer", "put replies on the notes' cards").add_argument("--file", required=True)
     command("hold", "hand a started board back").add_argument("--line", required=True)
-    command("run", "show the state of a running migration").add_argument("--file", required=True)
     record = command("record-lines", "print the record's line of each declined item")
     record.add_argument("--date", default=datetime.date.today().isoformat())
     record.add_argument("--record", help="the record that says what the copy holds, .forge/items.yml by default")

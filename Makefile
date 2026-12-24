@@ -26,7 +26,7 @@ consistency:
 	newest="$$(grep -Eo -m 1 '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' CHANGELOG.md | tr -d '#[] ')"; \
 	[ "$$newest" = "$$version" ] || { echo "CHANGELOG.md: newest release is '$$newest', plugin.json says $$version"; exit 1; }; \
 	echo "consistency: version $$version everywhere"
-	@node -e 'let bad = 0; for (const f of process.argv.slice(1)) require("fs").readFileSync(f, "utf8").split("\n").forEach((l, i) => { if (/[^\t\r\x20-\x7e]/.test(l)) { console.log(f + ":" + (i + 1) + ": a character outside printable ASCII, which clients would load unseen"); bad = 1; } }); process.exit(bad);' .mcp.json .claude-plugin/*.json $$(find skills -type f)
+	@node -e 'let bad = 0; for (const f of process.argv.slice(1)) require("fs").readFileSync(f, "utf8").split("\n").forEach((l, i) => { if (/[^\t\r\x20-\x7e]/.test(l)) { console.log(f + ":" + (i + 1) + ": a character outside printable ASCII, which clients would load unseen"); bad = 1; } }); process.exit(bad);' .mcp.json .claude-plugin/*.json $$(find skills hooks workflows -type f)
 
 # A release raises the version whenever a plugin file changed, or clients never receive it. BASE is the release's base, such as origin/main.
 release-check: mcp-check
@@ -36,7 +36,7 @@ release-check: mcp-check
 	if ! git cat-file -e "$(BASE):.claude-plugin/plugin.json" 2> /dev/null; then \
 		echo "release-check: $(BASE) holds no plugin yet, so $$new is the first release"; exit 0; \
 	fi; \
-	if git diff --quiet "$(BASE)" -- .claude-plugin .mcp.json skills; then \
+	if git diff --quiet "$(BASE)" -- .claude-plugin .mcp.json skills hooks workflows; then \
 		echo "release-check: no plugin file changed since $(BASE)"; exit 0; \
 	fi; \
 	old="$$(git show "$(BASE):.claude-plugin/plugin.json" | jq -r .version)" || exit 1; \

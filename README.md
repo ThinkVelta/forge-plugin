@@ -21,15 +21,15 @@
   <a href="#start-a-new-product">Start a new product</a> &middot;
   <a href="#set-up-a-repository">Set up a repository</a> &middot;
   <a href="#bring-practices-in">Bring practices in</a> &middot;
-  <a href="#choose-what-a-release-brings">Choose what a release brings</a> &middot;
+  <a href="#bring-in-a-release">Bring in a release</a> &middot;
   <a href="#updating">Updating</a>
 </p>
 
 Velta Forge gives your team a project template with rules, checks and code reviews for coding agents, and the tools to bring those practices into the repositories you already use. This plugin connects Claude Code to the Forge practice library. Once you sign in, your agent can read the practices your company has access to, find how Forge handles a problem, and read the learnings behind each practice.
 
-Your code stays in your own repositories. What reaches Velta is your sign-in, your plugin's version and what your agent asks the library. When `/forge:setup` finishes, it also tells Velta whether it ran in your company's copy of the template, and nothing else about the repository. Once a practice your agent brought in has merged, `/forge:adopt` or `/forge:port` tells Velta which practice it was, and nothing about where it went. The migration board `/forge:bump` opens runs on your own computer. Your choices, reasons and notes stay in your copy and are never sent to Velta.
+Your code stays in your own repositories. What reaches Velta is your sign-in, your plugin's version and what your agent asks the library. When `/forge:setup` finishes, it also tells Velta whether it ran in your company's copy of the template, and nothing else about the repository. Once a practice your agent brought in has merged, `/forge:adopt` or `/forge:port` tells Velta which practice it was, and nothing about where it went. The migration `/forge:bump` runs happens on your own computer. It asks the library for Velta's text of an item by the item's name and release. Your code, choices, reasons and notes are never sent to Velta.
 
-The plugin holds skills, the migration board they open and the address of the Forge server, and nothing else. Anyone can install it. What your agent can read through it depends on what your company has access to. To learn what Forge offers your team, see [thinkvelta.ai/forge](https://thinkvelta.ai/forge/), or [contact us](https://thinkvelta.ai/contact/).
+The plugin holds skills, the migration board they open, the scripts and the workflow that land what you take, a hook that keeps the template's text out of your session while they do, and the address of the Forge server. Anyone can install it. What your agent can read through it depends on what your company has access to. To learn what Forge offers your team, see [thinkvelta.ai/forge](https://thinkvelta.ai/forge/), or [contact us](https://thinkvelta.ai/contact/).
 
 ## Requirements
 
@@ -37,6 +37,7 @@ The plugin holds skills, the migration board they open and the address of the Fo
 - A Velta Forge account. An admin of your company adds your work address.
 - To start a new product, [uv](https://docs.astral.sh/uv/) 0.9.17 or later and the [GitHub CLI](https://cli.github.com/), signed in as you, on macOS, Linux or WSL.
 - For the migration board, Python 3.9 or later as `python3`, on macOS, Linux or WSL.
+- For landing a release, [uv](https://docs.astral.sh/uv/) and the [GitHub CLI](https://cli.github.com/), signed in as you.
 
 ## Install
 
@@ -116,24 +117,36 @@ Then they run `/reload-plugins`, or start a new session at the repository's root
 `/forge:adopt` lists the practices and other items your company owns that the repository could still take. What it does depends on the repository:
 
 - **A repository that was never built from the template.** Your agent checks what each item builds on against your code. It then says which items fit now, which come after others and which have to wait. An item you already have in place is proven with that item's own checks and written into the record, so you are not asked to take it again.
-- **A project that follows your company's copy of the template.** It lists how each item arrives. Items reach a project through the copy, so nothing is brought in by hand.
+- **A project that follows your company's copy of the template.** It lists how each item arrives. Items reach a project through the copy, with `/forge:bump`.
 - **Your company's copy of the template.** Items come in with a release, so it only points to `/forge:bump`.
 
-`/forge:port <item-id>` brings one item into a repository that follows no copy. Your agent adapts the item to your code, keeps what your team changed, and shows you the files it will add or edit before it touches any. A CI check goes into your existing test workflow. The pull request opens once the item's own checks pass, and it carries the item's entry in the `.forge/` record. The item counts as brought in when your team merges it. A record can also decline an item, and `/forge:adopt` then leaves it out until your company owns a newer version of it.
+`/forge:port <item-id>` brings one item into a repository that follows no copy. In a project that follows one, it does so only as an exception you confirm, and the record says so. Your agent adapts the item to your code, keeps what your team changed, and shows you the files it will add or edit before it touches any. A CI check goes into your existing test workflow. The pull request opens once the item's own checks pass, and it carries the item's entry in the `.forge/` record. The item counts as brought in when your team merges it. A record can also decline an item, and `/forge:adopt` then leaves it out until your company owns a newer version of it, or for good in a project that follows your copy.
 
 To see the list without being asked anything and without a file changing, run `/forge:adopt list only`.
 
 Both use the [GitHub CLI](https://cli.github.com/), signed in as you. It reads the repository's pull requests, opens the one `/forge:port` prepares and, in a project that follows your copy, reads the copy's record.
 
-## Choose what a release brings
+## Bring in a release
 
 When your company owns a newer Velta release than your copy of the template brought in, run `/forge:bump` in the copy. Your agent compares the release with the copy's `.forge/` record and with the code your team changed. It then opens the migration board, a page on your own computer:
 
 - **What's coming** shows what the release brings.
 - **Decide** asks only about the items that need you: one that touches code your team changed, one that could not be checked against it, or one you declined last time. The items that apply cleanly start taken. Where the release changes a file your team changed, it shows both changes line by line, and what looks like a password or a key is dotted out.
 - **Start** shows what the migration takes, such as its pull requests and files, and who merges.
+- **Running** follows each pull request, and shows the ones that need you.
 
-This version of the plugin does not land the items in your copy yet. The board keeps your choices while your company owns the same release. A board for a newer release keeps your reasons and notes, and asks for the choices again. This version also brings nothing yet into a project that follows your copy.
+Nothing in your copy changes before you press Start. Then your agent lands the items in small bundles, at most three at a time, each as its own pull request:
+
+- It merges only the lines each item owns. A line your team changed stays yours, and where your change and Velta's meet, your agent settles it and the pull request says how.
+- A second agent runs the checks Velta wrote for each item. A bundle whose checks fail never merges. The pull request names each check that needs a deployment or a live service, for your team to run.
+- A version your team raised already stays as it is, and the pull request names it.
+- You choose who merges. By default a bundle merges itself once its checks pass and no review finding is open, and one that changes code your team changed waits for you.
+
+Close the session and nothing is lost. `/forge:bump` picks the migration up again. The last pull request writes down the copy's new version. The board keeps your choices while your company owns the same release, and a board for a newer release keeps your reasons and notes.
+
+In a project that follows your copy, `/forge:bump` brings in what the copy took since, in one pull request and with nothing to decide. The lines the project changed are carried across, and the pull request names each place. An item the project declined itself stays declined until you take the decline out of its record.
+
+Bumping between major releases needs a script that this version of the plugin does not have yet, so there it says so and changes nothing.
 
 A declined item comes back on every later board with your reason and what changed since. Your agent says which ones are worth another look before the board opens. When your company owns nothing newer, the board holds only what the copy declined. When you leave all of it declined and close the board, your agent writes the declines into `.forge/items.yml` and offers a pull request with them, which it opens with the GitHub CLI.
 
