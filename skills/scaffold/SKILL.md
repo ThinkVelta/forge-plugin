@@ -169,7 +169,7 @@ Then run the command of step 5 again with `render` in place of `answers`, and th
 > Start Docker, then run this in a terminal:
 >
 > ```shell
-> cd "<path of the workspace>" && claude
+> cd "<path of the workspace>" && mise trust && claude
 > ```
 >
 > Then type this there, to add the parts and create the GitHub repositories:
@@ -179,6 +179,7 @@ Then run the command of step 5 again with `render` in place of `answers`, and th
 > ```
 
 - Leave Docker out without a backend.
+- `mise trust` lets the workspace's pinned tool versions load, which a new folder may not do by itself. Leave it out when `mise` is not installed: `/setup` asks for it.
 - With an existing repository, the first block starts with the command that clones or moves it into the product folder.
 - `/setup` cannot see this conversation, so its line carries what a part's own questions will ask and they already answered, and where a demo they pointed you to is, as in `/setup The backend runs on Railway.` Take nothing they did not say or show you. With nothing to pass on, it is `/setup` alone.
 - Never start `/setup` yourself. It needs a new session, since Claude Code loads a project's skills and settings from the folder it starts in.
